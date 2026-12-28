@@ -91,6 +91,11 @@ def get_document_info(document=None):
     }
     if unset:
         reply["no_material"] = unset
+    from . import resources
+
+    reply["freecad_process"], warning = resources.usage()
+    if warning:
+        reply["warning"] = warning
     return reply
 
 

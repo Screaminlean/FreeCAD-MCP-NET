@@ -70,7 +70,8 @@ expected = {"get_freecad_info", "create_new_part", "open_document", "save_docume
 check("all 43 tools are listed", set(names) == expected, set(names) ^ expected)
 check("the modelling prompt is listed", any(p["name"] == "modeling_strategy" for p in rpc("prompts/list")["prompts"]))
 
-text, _ = ok("get_freecad_info")
+text, info = ok("get_freecad_info")
+check("get_freecad_info reports FreeCAD's memory", info["freecad_process"]["memory_mb"] > 50 and " GB of " in text, text)
 check("connects to FreeCAD", text.startswith("[SUCCESS] Connected to FreeCAD 26.3"), text)
 ok("create_new_part", name="Bracket")
 _, sk = ok("create_sketch", plane="XY", name="Base Profile")

@@ -11,15 +11,21 @@ public sealed class DocumentTools(FreeCadSession fc)
 {
     /// <summary>MCP tool <c>get_freecad_info</c>.</summary>
     [McpServerTool(Name = "get_freecad_info"), Description(
-        "Check the connection: FreeCAD's version, the add-on's version and the open documents. Call this first if anything fails to connect.")]
+        "Check the connection: FreeCAD's version, the add-on's version, the open documents and how much of the computer's memory " +
+        "FreeCAD is using, with a warning to save and restart when it is more than half. Call this first if anything fails to connect.")]
     public Task<string> Info() => Reply.Do(async () =>
     {
         var r = await fc.Call("status");
         var docs = r.Items("documents").Select(d => new { name = d.Str("label"), document = d.Str("document"), file = d.Str("file"),
                                                          active = d.GetProperty("active").GetBoolean() }).ToList();
+        var proc = r.TryGetProperty("freecad_process", out var p) ? p : default;
+        var memory = proc.Num("memory_mb") is { } mb ? $" FreeCAD is using {mb / 1024:0.0} GB of {proc.Num("computer_memory_mb") / 1024:0.0} GB." : "";
+        var warning = r.Str("warning") is { } w ? " WARNING: " + w : "";
         return ($"Connected to FreeCAD {r.Str("freecad_version")} (add-on {r.Str("addon_version")}, port {fc.Options.Port}). " +
-                $"{docs.Count} document(s) open.", new { freecad = r.Str("freecad_version"), addon = r.Str("addon_version"),
-                                                        gui = r.GetProperty("gui").GetBoolean(), documents = docs });
+                $"{docs.Count} document(s) open.{memory}{warning}", new { freecad = r.Str("freecad_version"), addon = r.Str("addon_version"),
+                                                        gui = r.GetProperty("gui").GetBoolean(), documents = docs,
+                                                        freecad_process = proc.ValueKind == JsonValueKind.Object ? (object)proc : null,
+                                                        warning = r.Str("warning") });
     });
 
     /// <summary>MCP tool <c>create_new_part</c>.</summary>
@@ -77,7 +83,8 @@ public sealed class DocumentTools(FreeCadSession fc)
     [McpServerTool(Name = "get_document_info"), Description(
         "Details of a document: its file (and whether it is saved and modified), when it was created and last saved, each body with " +
         "its material, volume and mass, the materials used, and how many sketches, features, reference planes, undo steps and " +
-        "checkpoints it has. Also reports the session's length unit. For the part's size and sketch definitions use get_model_summary.")]
+        "checkpoints it has. Also reports the session's length unit, and how much of the computer's memory FreeCAD is using, with a " +
+        "warning to save and restart when it is more than half. For the part's size and sketch definitions use get_model_summary.")]
     public Task<string> DocInfo(
         [Description(Docs.Unit)] string? unit = null,
         [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
@@ -89,7 +96,8 @@ public sealed class DocumentTools(FreeCadSession fc)
         var data = System.Text.Json.Nodes.JsonNode.Parse(r.GetRawText())!.AsObject();
         data["session_unit"] = Units.Default;
         return ($"'{r.Str("document")}', {file}. {bodies.Count} body(ies){(bodies.Count > 0 ? ": " + string.Join(", ", bodies) : "")}; " +
-                $"{r.Num("features")} feature(s), {r.Num("sketches")} sketch(es). Session unit: {Units.Default}.", (object?)data);
+                $"{r.Num("features")} feature(s), {r.Num("sketches")} sketch(es). Session unit: {Units.Default}." +
+                (r.Str("warning") is { } w ? " WARNING: " + w : ""), (object?)data);
     });
 
     /// <summary>MCP tool <c>set_units</c>.</summary>
