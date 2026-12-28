@@ -8,6 +8,7 @@ import base64
 import json
 import math
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -69,6 +70,39 @@ expected = {"get_freecad_info", "create_new_part", "open_document", "save_docume
             "sweep", "loft", "set_units", "get_document_info", "edit_sketch", "list_dimensions", "set_dimensions"}
 check("all 46 tools are listed", set(names) == expected, set(names) ^ expected)
 check("the modelling prompt is listed", any(p["name"] == "modeling_strategy" for p in rpc("prompts/list")["prompts"]))
+
+def no_token_server(token_text):
+    """Starts another server with no --token, its settings folder a fresh one holding the add-on's token file."""
+    home = tempfile.mkdtemp(prefix="fcmcpnet-home-")
+    folder = os.path.join(home, "FreeCAD-MCP-NET")
+    os.makedirs(folder)
+    if token_text is not None:
+        with open(os.path.join(folder, "token-9891"), "w", encoding="utf-8") as f:
+            f.write(token_text)
+    env = dict(os.environ, APPDATA=home, XDG_CONFIG_HOME=home)
+    env.pop("FREECAD_MCP_NET_TOKEN", None)
+    p = subprocess.Popen([exe, "--port", "9891"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL, text=True, encoding="utf-8", env=env)
+    msgs = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                                                                            "clientInfo": {"name": "t", "version": "1"}}},
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "get_freecad_info", "arguments": {}}}]
+    for m in msgs:
+        p.stdin.write(json.dumps(m) + "\n")
+    p.stdin.flush()
+    while True:
+        msg = json.loads(p.stdout.readline())
+        if msg.get("id") == 2:
+            p.kill()
+            p.wait()
+            shutil.rmtree(home, ignore_errors=True)
+            return msg["result"]["content"][0]["text"]
+
+
+text = no_token_server("sandbox-test-token\n")
+check("with no --token the server reads the add-on's token file", text.startswith("[SUCCESS] Connected"), text)
+text = no_token_server("stale-token")
+check("a stale token file is explained", "token file" in text and "Stop and start" in text, text)
 
 text, info = ok("get_freecad_info")
 check("get_freecad_info reports FreeCAD's memory", info["freecad_process"]["memory_mb"] > 50 and " GB of " in text, text)

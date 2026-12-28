@@ -18,6 +18,32 @@ public sealed record FreeCadOptions(int Port, string? Token)
 {
     /// <summary>The add-on's default port.</summary>
     public const int DefaultPort = 9890;
+
+    /// <summary>
+    /// The file the add-on writes its token to for <paramref name="port"/>, in the user's own settings folder
+    /// (%APPDATA% on Windows, $XDG_CONFIG_HOME or ~/.config elsewhere). Used when no token is given.
+    /// </summary>
+    public static string TokenFile(int port)
+    {
+        // As the add-on finds it: %APPDATA% on Windows (.NET's ApplicationData asks Windows and ignores the variable)
+        var appData = OperatingSystem.IsWindows() ? Environment.GetEnvironmentVariable("APPDATA") : null;
+        if (string.IsNullOrEmpty(appData)) appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        return Path.Combine(appData, "FreeCAD-MCP-NET", $"token-{port}");
+    }
+
+    /// <summary>The token to send: the one given, else the add-on's token file (read each time, so a FreeCAD started
+    /// after this server, or a new token, is picked up), else none.</summary>
+    public string? CurrentToken()
+    {
+        if (!string.IsNullOrEmpty(Token)) return Token;
+        try
+        {
+            var text = File.ReadAllText(TokenFile(Port)).Trim();
+            return text.Length > 0 ? text : null;
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+    }
 }
 
 /// <summary>
@@ -41,10 +67,12 @@ public sealed class FreeCadSession : IDisposable
     {
         Options = options;
         endpoint = new Uri($"http://127.0.0.1:{options.Port}/rpc");
-        // No overall client timeout: each call sets its own, a little longer than the add-on's.
-        http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-        if (!string.IsNullOrEmpty(options.Token))
-            http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", options.Token);
+        // No overall client timeout: each call sets its own, a little longer than the add-on's. Idle connections are
+        // dropped well before the add-on closes them (30 s), so a request never goes out on a connection it has closed.
+        http = new HttpClient(new SocketsHttpHandler { PooledConnectionIdleTimeout = TimeSpan.FromSeconds(10) })
+        {
+            Timeout = Timeout.InfiniteTimeSpan,
+        };
     }
 
     /// <summary>The port and token in use.</summary>
@@ -91,8 +119,13 @@ public sealed class FreeCadSession : IDisposable
         HttpResponseMessage response;
         try
         {
-            using var content = new StringContent(body, Encoding.UTF8, "application/json");
-            response = await http.PostAsync(endpoint, content, cts.Token);
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            };
+            if (Options.CurrentToken() is { } token)
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            response = await http.SendAsync(request, cts.Token);
         }
         catch (HttpRequestException e) when (e.InnerException is SocketException || e.HttpRequestError == HttpRequestError.ConnectionError)
         {
@@ -123,8 +156,12 @@ public sealed class FreeCadSession : IDisposable
                    err.TryGetProperty("message", out var m) ? m.GetString() ?? "" : "")
                 : ("error", $"HTTP {(int)response.StatusCode}");
             if (code == "unauthorized")
-                message = "The FreeCAD add-on wants a token, and this server's is missing or different. " +
-                          "Set the same token with --token (or FREECAD_MCP_NET_TOKEN) and in FreeCAD's parameter Mod/FreeCAD-MCP-NET/Token.";
+                message = string.IsNullOrEmpty(Options.Token)
+                    ? $"The FreeCAD add-on wants a token, and its token file ({FreeCadOptions.TokenFile(Options.Port)}) is missing or " +
+                      "out of date. Stop and start the MCP server in FreeCAD to write it again, or pass FreeCAD's parameter " +
+                      "Mod/FreeCAD-MCP-NET/Token with --token (or FREECAD_MCP_NET_TOKEN)."
+                    : "The FreeCAD add-on wants a token, and the one given with --token (or FREECAD_MCP_NET_TOKEN) is different. " +
+                      "It must match FreeCAD's parameter Mod/FreeCAD-MCP-NET/Token; or leave it out to use the add-on's token file.";
             throw new FreeCadException(message, code);
         }
     }

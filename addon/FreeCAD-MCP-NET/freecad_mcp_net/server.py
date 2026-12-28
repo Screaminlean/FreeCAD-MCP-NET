@@ -5,12 +5,17 @@ A request is ``POST /rpc`` with a JSON body ``{"method": "...", "params": {...},
 once the request was read; other statuses mean the request itself was refused (bad path, size, origin or token).
 
 Safety: the server listens on 127.0.0.1 only; it refuses requests that carry an ``Origin`` header or a ``Host`` other
-than the loopback address, so a web page in a browser cannot drive FreeCAD; and when a token is set, every request must
-carry ``Authorization: Bearer <token>``.
+than the loopback address, so a web page in a browser cannot drive FreeCAD; and every request must carry
+``Authorization: Bearer <token>``. The token is FreeCAD's parameter Mod/FreeCAD-MCP-NET/Token, made at random the first time
+the server starts, and is written to a file in the user's settings folder (``token_file``) where the FreeCAD-MCP-NET
+server reads it, so nothing needs copying. Each connection may idle for SOCKET_TIMEOUT seconds, and at most
+MAX_CONNECTIONS are served at once.
 """
 
 import hmac
 import json
+import os
+import secrets
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -23,6 +28,8 @@ DEFAULT_PORT = 9890
 DEFAULT_TIMEOUT = 120.0
 MAX_TIMEOUT = 3600.0
 MAX_BODY = 32 * 1024 * 1024
+SOCKET_TIMEOUT = 30.0   # seconds a connection may send nothing (while FreeCAD works on a request, it is not reading)
+MAX_CONNECTIONS = 16
 PARAMS = "User parameter:BaseApp/Preferences/Mod/FreeCAD-MCP-NET"
 
 
@@ -35,20 +42,26 @@ def _json_default(value):
 class _Handler(BaseHTTPRequestHandler):
     server_version = "FreeCAD-MCP-NET"
     protocol_version = "HTTP/1.1"
+    timeout = SOCKET_TIMEOUT   # a connection that sends nothing for this long is closed, so it cannot hold a thread
 
     def log_message(self, fmt, *args):   # keep FreeCAD's report view quiet
         pass
 
-    def _reply(self, status, payload):
+    def _reply(self, status, payload, close=False):
         body = json.dumps(payload, default=_json_default).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        if close:
+            self.send_header("Connection", "close")
+            self.close_connection = True
         self.end_headers()
         self.wfile.write(body)
 
     def _refuse(self, status, code, message):
-        self._reply(status, {"ok": False, "error": {"code": code, "message": message}})
+        # The request's body is left unread, so the connection is closed: otherwise the body would be read as the next
+        # request and answered, perhaps after the client has gone.
+        self._reply(status, {"ok": False, "error": {"code": code, "message": message}}, close=True)
 
     def do_GET(self):
         self._refuse(405, "method_not_allowed", "Use POST /rpc.")
@@ -102,8 +115,30 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 class _Server(ThreadingHTTPServer):
+    """Serves each connection on its own thread, at most MAX_CONNECTIONS at once: one more is closed straight away."""
+
     daemon_threads = True
     allow_reuse_address = False
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
+
+    def process_request(self, request, client_address):
+        if not self._slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
 
 
 _running = None
@@ -115,6 +150,54 @@ def settings():
     return {"port": p.GetInt("Port", DEFAULT_PORT), "token": p.GetString("Token", ""), "auto_start": p.GetBool("AutoStart", False)}
 
 
+def token_file(port):
+    """Where the token for ``port`` is shared with the FreeCAD-MCP-NET server: in the user's own settings folder
+    (%APPDATA% on Windows, $XDG_CONFIG_HOME or ~/.config elsewhere), the folder .NET calls ApplicationData."""
+    if os.name == "nt":
+        base = os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Roaming")
+    else:
+        base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(base, "FreeCAD-MCP-NET", f"token-{port}")
+
+
+def _share_token(port, token):
+    """Writes the token where the server finds it, readable by this user only. A failure is reported, not fatal: the
+    token can still be given to the server with --token."""
+    path = token_file(port)
+    try:
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(token)
+        if os.name != "nt":
+            os.chmod(path, 0o600)
+        return None
+    except OSError as e:
+        return f" Could not write the token file {path} ({e}): pass the token to the server with --token."
+
+
+def _token_from_settings():
+    """The token set in FreeCAD's parameters; the first time there is none, a new random one, kept there."""
+    p = App.ParamGet(PARAMS)
+    token = p.GetString("Token", "")
+    if not token:
+        token = secrets.token_urlsafe(32)
+        p.SetString("Token", token)
+    return token
+
+
+def _ignore_sigpipe():
+    """On Linux and macOS, writing to a connection the client has closed raises SIGPIPE, which ends a process that does
+    not ignore it: FreeCAD, with the user's unsaved work. Ignored, the write fails with an error the handler drops."""
+    try:
+        import signal
+
+        if hasattr(signal, "SIGPIPE") and threading.current_thread() is threading.main_thread():
+            signal.signal(signal.SIGPIPE, signal.SIG_IGN)
+    except (ValueError, OSError):
+        pass
+
+
 def is_running():
     return _running is not None
 
@@ -124,9 +207,11 @@ def start(port=None, token=None):
     global _running
     if _running is not None:
         return f"FreeCAD-MCP-NET is already running on port {_running.server_address[1]}."
+    _ignore_sigpipe()
     cfg = settings()
     port = cfg["port"] if port is None else int(port)
-    token = cfg["token"] if token is None else token
+    shared = token is None   # a token passed in (the test sandbox's) is not written to the user's settings folder
+    token = _token_from_settings() if shared else token
     dispatcher = GuiDispatcher()
     try:
         srv = _Server(("127.0.0.1", port), _Handler)
@@ -135,9 +220,11 @@ def start(port=None, token=None):
         return f"FreeCAD-MCP-NET could not listen on port {port}: {e}"
     srv.dispatcher = dispatcher
     srv.token = token or None
+    problem = _share_token(port, token) if shared else None
     threading.Thread(target=srv.serve_forever, name="FreeCAD-MCP-NET", daemon=True).start()
     _running = srv
-    return f"FreeCAD-MCP-NET {registry.ADDON_VERSION} listening on 127.0.0.1:{port}{' (token required)' if srv.token else ''}."
+    return (f"FreeCAD-MCP-NET {registry.ADDON_VERSION} listening on 127.0.0.1:{port}{' (token required)' if srv.token else ''}."
+            + (problem or ""))
 
 
 def stop():

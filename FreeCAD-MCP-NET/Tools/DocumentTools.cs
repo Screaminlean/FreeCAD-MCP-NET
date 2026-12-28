@@ -37,7 +37,9 @@ public sealed class DocumentTools(FreeCadSession fc)
     });
 
     /// <summary>MCP tool <c>open_document</c>.</summary>
-    [McpServerTool(Name = "open_document"), Description("Open a FreeCAD file (.FCStd) and make it active. A file already open is just made active.")]
+    [McpServerTool(Name = "open_document"), Description(
+        "Open a FreeCAD file (.FCStd only) and make it active. A file already open is just made active. Open only files you trust: " +
+        "a FreeCAD file can hold scripted objects that run when it opens.")]
     public Task<string> Open([Description("Absolute path to the .FCStd file")] string path) => Reply.Do(async () =>
     {
         var r = await fc.Call("open_document", new { path });
@@ -45,12 +47,15 @@ public sealed class DocumentTools(FreeCadSession fc)
     });
 
     /// <summary>MCP tool <c>save_document</c>.</summary>
-    [McpServerTool(Name = "save_document"), Description("Save the document. Give path to save it somewhere new (Save As); a document never saved needs one.")]
+    [McpServerTool(Name = "save_document"), Description(
+        "Save the document. Give path to save it somewhere new (Save As); a document never saved needs one. A different file " +
+        "already at path is not replaced unless overwrite is true: ask the user before overwriting.")]
     public Task<string> Save(
         [Description("Absolute path to save to; .FCStd is added if missing. Omit to save in place.")] string? path = null,
+        [Description("Replace a different file already at path (default false)")] bool overwrite = false,
         [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {
-        var r = await fc.Call("save_document", new { path, document });
+        var r = await fc.Call("save_document", new { path, overwrite, document });
         return ($"Saved '{r.Str("label")}' to {r.Str("file")}.", r);
     });
 

@@ -89,6 +89,8 @@ def set_active_document(document):
 def open_document(path):
     if not isinstance(path, str) or not os.path.isabs(path):
         raise OpError("path must be the absolute path of a .FCStd file")
+    if not path.lower().endswith(".fcstd"):
+        raise OpError(f"Only FreeCAD files (.FCStd) can be opened: {os.path.basename(path)}")
     if not os.path.isfile(path):
         raise OpError(f"File not found: {path}")
     for d in App.listDocuments().values():
@@ -102,7 +104,9 @@ def open_document(path):
 
 
 @op("save_document")
-def save_document(document=None, path=None):
+def save_document(document=None, path=None, overwrite=False):
+    """Saves in place, or to ``path`` (Save As). A file already at ``path`` is replaced only with ``overwrite``, unless it
+    is the document's own file."""
     doc = find(document)
     if path is not None:
         if not isinstance(path, str) or not os.path.isabs(path):
@@ -112,6 +116,9 @@ def save_document(document=None, path=None):
         folder = os.path.dirname(path)
         if not os.path.isdir(folder):
             raise OpError(f"The folder does not exist: {folder}")
+        own = bool(doc.FileName) and os.path.normcase(os.path.abspath(doc.FileName)) == os.path.normcase(os.path.abspath(path))
+        if os.path.exists(path) and not own and not overwrite:
+            raise OpError(f"{path} already exists. Pass overwrite=true to replace it, or choose another name.", "file_exists")
         doc.saveAs(path)
     elif not doc.FileName:
         raise OpError(f"{doc.Label} has never been saved: give path.")

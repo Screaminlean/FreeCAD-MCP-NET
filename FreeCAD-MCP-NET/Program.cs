@@ -31,7 +31,7 @@ if (args.Contains("--help") || args.Contains("-h"))
         usage: FreeCAD-MCP-NET [--port PORT] [--token TOKEN]
 
           --port PORT    Port the FreeCAD add-on listens on (default {FreeCadOptions.DefaultPort}, or FREECAD_MCP_NET_PORT)
-          --token TOKEN  Token the add-on requires, if one is set in FreeCAD (or FREECAD_MCP_NET_TOKEN)
+          --token TOKEN  The add-on's token (or FREECAD_MCP_NET_TOKEN); by default it is read from the add-on's token file
         """);
     return;
 }
