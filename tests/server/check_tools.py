@@ -12,6 +12,9 @@ EXPECTED = {
     "set_active_document", "create_sketch", "create_sketch_on_face", "draw_shapes", "check_sketches", "extrude_sketch",
     "cut_extrude", "fillet_edges", "chamfer_edges", "list_features", "rename_feature", "undo", "get_geometry",
     "get_model_summary", "get_view", "export_model", "read_pdf",
+            "get_feature_parameters", "edit_extrude", "edit_fillet_edges", "suppress_features", "revolve_sketch", "hole_wizard",
+            "linear_pattern", "circular_pattern", "mirror_features",
+            "list_materials", "set_material",
 }
 
 proc = subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,

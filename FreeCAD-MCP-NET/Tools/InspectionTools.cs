@@ -26,12 +26,16 @@ public sealed class InspectionTools(FreeCadSession fc)
 
     /// <summary>MCP tool <c>get_model_summary</c>.</summary>
     [McpServerTool(Name = "get_model_summary"), Description(
-        "Summarise the part: each body's volume, surface area, size and validity, and how well defined every sketch is. Use it to check the result.")]
+        "Summarise the part: each body's volume, surface area, size, validity, material and mass (once set_material has given it a " +
+        "material), and how well defined every sketch is. Use it to check the result.")]
     public Task<string> Summary([Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {
         var r = await fc.Call("get_model_summary", new { document });
         var loose = r.Items("sketches_not_fully_defined").Select(s => s.GetString()).ToList();
-        return ($"'{r.Str("document")}': volume {r.Num("total_volume"):0.###} mm³." +
+        var mass = r.Num("total_mass_kg");
+        var unset = r.Items("no_material").Select(s => s.GetString()).ToList();
+        return ($"'{r.Str("document")}': volume {r.Num("total_volume"):0.###} mm³" +
+                (mass is { } m ? $", mass {m:0.######} kg." : unset.Count > 0 ? $"; no material on {string.Join(", ", unset)}, so no mass (use set_material)." : ".") +
                 (loose.Count > 0 ? $" Sketches not fully defined: {string.Join(", ", loose)}." : " Every sketch is fully defined."), r);
     });
 

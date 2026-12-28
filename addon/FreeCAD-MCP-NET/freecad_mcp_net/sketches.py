@@ -18,6 +18,7 @@ from .registry import OpError, op
 # Sketch planes. FreeCAD's front view looks along +Y, so Front is the XZ plane, Top the XY plane and Right the YZ plane.
 _PLANES = {"xy": "XY_Plane", "top": "XY_Plane", "xz": "XZ_Plane", "front": "XZ_Plane", "yz": "YZ_Plane", "right": "YZ_Plane"}
 ROOT = (-1, 1)   # the sketch origin, as a constraint reference
+H_AXIS, V_AXIS = -1, -2   # the sketch's own horizontal and vertical axes, as geometry indices
 
 
 def _orientation(s):
@@ -98,13 +99,20 @@ class _Points:
         self.known.setdefault(self.key(x, y), (g, pos))
 
     def tie(self, g, pos, x, y, out):
-        """Joins the point to a known one, or dimensions it from the origin and remembers it."""
+        """Joins the point to a known one, or dimensions it from the origin and remembers it. A point on the sketch's
+        own X or Y axis is held on that axis instead of getting a dimension of 0."""
         k = self.key(x, y)
         if k in self.known:
             out.append(Sketcher.Constraint("Coincident", *self.known[k], g, pos))
+            return
+        self.known[k] = (g, pos)
+        if abs(x) < 1e-9:
+            out.append(Sketcher.Constraint("PointOnObject", g, pos, V_AXIS))
         else:
-            self.known[k] = (g, pos)
             out.append(Sketcher.Constraint("DistanceX", *ROOT, g, pos, x))
+        if abs(y) < 1e-9:
+            out.append(Sketcher.Constraint("PointOnObject", g, pos, H_AXIS))
+        else:
             out.append(Sketcher.Constraint("DistanceY", *ROOT, g, pos, y))
 
 
@@ -131,6 +139,15 @@ def _line(s, pts, sh, constrain, out, construction=False):
     else:
         pts.note(g, 1, x1, y1)
         pts.note(g, 2, x2, y2)
+
+
+def _point(s, pts, sh, constrain, out):
+    x, y = _f(sh, "x"), _f(sh, "y")
+    g = s.addGeometry(Part.Point(_v(x, y)))
+    if constrain:
+        pts.tie(g, 1, x, y, out)
+    else:
+        pts.note(g, 1, x, y)
 
 
 def _circle(s, pts, sh, constrain, out):
@@ -205,6 +222,7 @@ def _arc(s, pts, sh, constrain, out):
 
 
 _SHAPES = {
+    "point": _point,
     "line": lambda s, p, sh, c, o: _line(s, p, sh, c, o),
     "centerline": lambda s, p, sh, c, o: _line(s, p, sh, c, o, construction=True),
     "circle": _circle,
@@ -215,7 +233,7 @@ _SHAPES = {
 
 @op("draw_shapes", modifies=True)
 def draw_shapes(shapes, sketch=None, constrain=True, document=None):
-    """Draws shapes into a sketch (default: the newest one). Each shape is {"type": ..., fields}: line (x1, y1, x2, y2),
+    """Draws shapes into a sketch (default: the newest one). Each shape is {"type": ..., fields}: point (x, y), line (x1, y1, x2, y2),
     centerline (same, construction geometry), circle (x, y, radius), rectangle (x1, y1, x2, y2) and arc (cx, cy, radius,
     start_angle, end_angle in degrees, counter-clockwise). Coordinates are the sketch's own, in mm."""
     doc = documents.find(document)

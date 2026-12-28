@@ -38,7 +38,7 @@ public sealed class SketchTools(FreeCadSession fc)
     /// <summary>MCP tool <c>draw_shapes</c>.</summary>
     [McpServerTool(Name = "draw_shapes"), Description(
         "Draw a whole profile into a sketch in one call, dimensioned and constrained so it comes out fully defined. Coordinates are the " +
-        "sketch's own, in mm. Shapes: line {x1, y1, x2, y2}; centerline (same fields; construction geometry, not part of the profile); " +
+        "sketch's own, in mm. Shapes: point {x, y}; line {x1, y1, x2, y2}; centerline (same fields; construction geometry, not part of the profile); " +
         "circle {x, y, radius}; rectangle {x1, y1, x2, y2} (opposite corners); arc {cx, cy, radius, start_angle, end_angle} in degrees, " +
         "counter-clockwise from the sketch's x axis. Shapes that meet at a point are joined there automatically, so draw a closed outline " +
         "as lines and arcs that start where the last one ended. If the constraints would conflict, nothing is drawn. " +

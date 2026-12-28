@@ -81,6 +81,17 @@ def users(sketch):
     return [o for o in sketch.InList if o.TypeId.startswith("PartDesign::") and o.TypeId != "PartDesign::Body"]
 
 
+def inactive(obj):
+    """Whether an object is out of use: suppressed, or a sketch whose every feature is suppressed. Such an object may be
+    in error (a sketch on a face of a suppressed feature loses its face) without the part being broken."""
+    if getattr(obj, "Suppressed", False):
+        return True
+    if obj.TypeId == "Sketcher::SketchObject":
+        used = users(obj)
+        return bool(used) and all(getattr(u, "Suppressed", False) for u in used)
+    return False
+
+
 def sketch(doc, name=None, unused=False):
     """A sketch by Label or Name, else the newest one (the newest not yet used by a feature, with ``unused``)."""
     if name:

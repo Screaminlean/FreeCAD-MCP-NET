@@ -175,6 +175,287 @@ check("both-ways pocket default name", c["feature"] == "Pocket 4mm Mid-Plane", c
 check("both-ways pocket cuts 2 mm each side of its sketch", abs(c["volume_change"] + 6 * 4 * 2) < 1e-6, c)
 ok("close_document", document=sym)
 
+# --- editing and suppressing features ---------------------------------------------------------------------------------
+ed = ok("new_document", name="Edit Test")["document"]
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 30, "y2": 20}])
+ok("pad", depth=10)
+e = ok("edit_extrude", feature="Pad 10mm", depth=25)
+check("edit_extrude depth: volume and default name follow", e["feature"] == "Pad 25mm" and abs(e["volume_after"] - 15000) < 1e-6, e)
+e = ok("edit_extrude", feature="Pad 25mm", end_condition="mid_plane")
+bb = ok("get_model_summary")["bodies"][0]["bounding_box"]
+check("edit_extrude mid_plane runs half each way", e["feature"] == "Pad 25mm Mid-Plane" and bb["min"][2] == -12.5 and bb["max"][2] == 12.5, (e, bb))
+e = ok("edit_extrude", feature="Pad 25mm Mid-Plane", end_condition="blind", depth=10)
+check("edit_extrude back to blind", e["feature"] == "Pad 10mm" and e["before"]["end_condition"] == "mid_plane" and e["after"]["end_condition"] == "blind", e)
+ok("rename_feature", feature="Pad 10mm", name="Base")
+e = ok("edit_extrude", feature="Base", depth=12)
+check("a name you gave is kept on edit", e["feature"] == "Base" and abs(e["volume_after"] - 7200) < 1e-6, e)
+r = call("edit_extrude", feature="Base", end_condition="through_all")
+check("through_all is refused for an extrude", not r["ok"] and "cuts" in r["error"]["message"], r)
+r = call("edit_extrude", feature="Base", depth=-3)
+check("a bad depth is refused and leaves the pad alone", not r["ok"] and ok("get_feature_parameters", feature="Base")["depth"] == 12, r)
+
+sk = ok("create_sketch_on_face", point=[15, 10, 12])
+x, y = sketch_xy(sk["orientation"], [15, 10, 12])
+ok("draw_shapes", shapes=[{"type": "circle", "x": x, "y": y, "radius": 3}])
+c = ok("pocket", depth=4)
+hole = math.pi * 9
+check("pocket default name", c["feature"] == "Pocket 4mm" and abs(c["volume_change"] + hole * 4) < 1e-3, c)
+e = ok("edit_extrude", feature="Pocket 4mm", end_condition="through_all")
+check("edit_extrude to through_all", e["feature"] == "Pocket Through All" and abs(e["volume_after"] - (7200 - hole * 12)) < 1e-3, e)
+e = ok("edit_extrude", feature="Pocket Through All", end_condition="up_to_surface", up_to_face=[5, 5, 0])
+check("edit_extrude up_to_surface (the bottom face)", e["feature"] == "Pocket Up To Face" and abs(e["volume_after"] - (7200 - hole * 12)) < 1e-3
+      and e["after"]["up_to_face"][2] == 0, e)
+r = call("edit_extrude", feature="Pocket Up To Face", end_condition="up_to_surface", up_to_face=[500, 5, 0])
+check("an up_to_face point off the part is refused", not r["ok"] and "No face" in r["error"]["message"], r)
+
+g = ok("get_geometry", include_faces=False)
+corners = [e["point"] for e in g["edges"] if e["type"] == "Line" and abs(e["start"][2] - e["end"][2]) > 11
+           and e["point"][0] in (0, 30) and e["point"][1] in (0, 20)]
+f = ok("fillet", edges=corners[:2], radius=2)
+fp = ok("get_feature_parameters", feature=f["feature"])
+check("get_feature_parameters lists the fillet's edges and radius", len(fp["edges"]) == 2 and fp["radius"] == 2, fp)
+e = ok("edit_fillet_edges", feature="Fillet R2mm", remove=[fp["edges"][0]["point"]], radius=3)
+check("edit_fillet_edges remove + radius", e["feature"] == "Fillet R3mm" and len(e["after"]["edges"]) == 1, e)
+r = call("edit_fillet_edges", feature="Fillet R3mm", remove=[e["after"]["edges"][0]["point"]])
+check("removing the last edge is refused", not r["ok"] and "no edges" in r["error"]["message"], r)
+e = ok("edit_fillet_edges", feature="Fillet R3mm", add=[corners[2]])
+check("edit_fillet_edges add", len(e["after"]["edges"]) == 2 and e["volume_change"] < 0, e)
+r = call("edit_fillet_edges", feature="Fillet R3mm", distance=1)
+check("distance is refused for a fillet", not r["ok"] and "radius" in r["error"]["message"], r)
+
+full = ok("get_model_summary")["total_volume"]
+s = ok("suppress_features", features=["Fillet R3mm"])
+check("suppress a fillet", s["changed"] == ["Fillet R3mm"] and s["volume_change"] > 0 and not s["also_suppressed"], s)
+check("list_features shows it suppressed", any(x["name"] == "Fillet R3mm" and x["suppressed"] for x in ok("list_features")["features"]))
+ok("suppress_features", features=["Fillet R3mm"], suppress=False)
+check("unsuppress restores the volume", abs(ok("get_model_summary")["total_volume"] - full) < 1e-6)
+s = ok("suppress_features", features=["Base"])
+check("suppressing the base also suppresses what is built on it", "Base" in s["changed"] and "Pocket Up To Face" in s["also_suppressed"], s)
+check("...and nothing is left in error", not any(x["in_error"] for x in ok("list_features")["features"]))
+s = ok("suppress_features", features=["Base"] + s["also_suppressed"], suppress=False)
+check("unsuppressing them all brings the part back", abs(s["volume_after"] - full) < 1e-6 and s["suppressed_now"] == [], s)
+ok("close_document", document=ed)
+
+# --- revolve ------------------------------------------------------------------------------------------------------------
+rv = ok("new_document", name="Revolve Test")["document"]
+ok("create_sketch", plane="XZ")   # sketch x is the part's X, sketch y the part's Z
+d = ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 5, "y1": 0, "x2": 10, "y2": 20},
+                              {"type": "centerline", "x1": 0, "y1": -5, "x2": 0, "y2": 25}])
+check("revolve profile with its centerline is fully defined", d["definition"] == "fully_defined", d)
+r = ok("revolve")
+check("revolve: a tube around the centerline", r["feature"] == "Revolve 360°" and abs(r["volume_after"] - math.pi * 75 * 20) < 1e-3
+      and r["axis"] == "the sketch's centerline", r)
+ok("create_sketch", plane="XZ")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 8, "y1": 18, "x2": 10, "y2": 20}])
+r = ok("revolve", cut=True, axis="V")
+check("revolve cut: a groove round the outside", r["feature"] == "Revolve Cut 360°" and abs(r["volume_change"] + math.pi * 36 * 2) < 1e-3, r)
+ok("create_sketch", plane="XZ")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 9, "y1": 0, "x2": 15, "y2": 5}])   # overlaps the tube: one solid
+r = ok("revolve", angle=90, both_directions=True, axis="Z")
+# the tube already fills radius 9 to 10, so the new material is radius 10 to 15 over a quarter turn
+check("revolve 90° both ways around Z", r["feature"] == "Revolve 90°" and abs(r["volume_change"] - math.pi * 125 * 5 / 4) < 1e-3, r)
+fp = ok("get_feature_parameters", feature="Revolve 90°")
+check("get_feature_parameters for a revolve", fp["angle"] == 90 and fp["axis"] == "Z" and fp["both_directions"], fp)
+
+before = [x["name"] for x in ok("list_features")["features"]]
+ok("create_sketch", plane="XZ", name="Crossing")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": -2, "y1": 30, "x2": 2, "y2": 32}])
+r = call("revolve", axis="V")
+check("a profile crossing the axis fails", not r["ok"] and "one side of the axis" in r["error"]["message"], r)
+check("...and leaves no feature behind", [x["name"] for x in ok("list_features")["features"]] == before + ["Crossing"])
+ok("close_document", document=rv)
+rv = ok("new_document", name="Two Centerlines")["document"]
+ok("create_sketch", plane="XZ")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 20, "y1": 0, "x2": 22, "y2": 2},
+                          {"type": "centerline", "x1": 0, "y1": 0, "x2": 0, "y2": 5},
+                          {"type": "centerline", "x1": 30, "y1": 0, "x2": 30, "y2": 5}])
+r = call("revolve")
+check("two centerlines: asks which", not r["ok"] and "centerline 1" in r["error"]["message"], r)
+r = call("revolve", angle=400, axis="centerline 1")
+check("an angle over 360 is refused", not r["ok"] and "360" in r["error"]["message"], r)
+r = ok("revolve", angle=180, axis="centerline 1")
+check("revolve around centerline 1 of 2", r["axis"] == "centerline 1" and abs(r["volume_after"] - math.pi * (484 - 400) * 2 / 2) < 1e-3, r)
+ok("close_document", document=rv)
+
+# --- points in sketches, and holes ---------------------------------------------------------------------------------------
+hl = ok("new_document", name="Hole Test")["document"]
+ok("create_sketch", plane="XY")
+d = ok("draw_shapes", shapes=[{"type": "point", "x": 0, "y": 5}, {"type": "point", "x": 5, "y": 0}, {"type": "point", "x": 3, "y": 4}])
+check("points on and off the sketch axes are fully defined", d["definition"] == "fully_defined", d)
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 60, "y2": 40}])
+ok("pad", depth=10, name="Plate")
+T = 10
+
+
+def cyl(dia, h):
+    return math.pi * dia * dia / 4 * h
+
+
+h = ok("hole", positions=[[10, 10, T]], type="hole", size="6", through_all=True)
+check("plain hole: name, size and volume", h["feature"] == "Ø6mm Hole" and h["diameter"] == 6 and abs(h["volume_change"] + cyl(6, T)) < 1e-3, h)
+check("the placement sketch is fully defined", h["sketch_definition"] == "fully_defined", h)
+h = ok("hole", positions=[[20, 10, T], [30, 10, T]], type="clearance", size="M6", through_all=True, name="Mounting Holes")
+check("M6 clearance (normal fit) is 6.6 mm", h["feature"] == "Mounting Holes" and h["diameter"] == 6.6 and h["fit"] == "normal"
+      and abs(h["volume_change"] + 2 * cyl(6.6, T)) < 1e-3, h)
+check("a named hole's sketch is its Placement", h["sketch"] == "Mounting Holes Placement", h)
+fp = ok("get_feature_parameters", feature="Mounting Holes")
+check("get_feature_parameters gives a hole's positions", sorted(map(tuple, fp["positions"])) == [(20, 10, T), (30, 10, T)], fp)
+h = ok("hole", positions=[[40, 10, T]], type="counterbore", size="M5", through_all=True)
+cb = cyl(h["counterbore_diameter"], h["counterbore_depth"]) + cyl(h["diameter"], T - h["counterbore_depth"])
+check("M5 counterbore: ISO 4762 sizes and volume", h["feature"] == "M5 Counterbore" and h["counterbore_diameter"] > h["diameter"]
+      and abs(h["volume_change"] + cb) < 1e-3, h)
+h = ok("hole", positions=[[50, 10, T]], type="countersink", size="M4", through_all=True)
+D, dd, ang = h["countersink_diameter"], h["diameter"], math.radians(h["countersink_angle"])
+hc = (D - dd) / 2 / math.tan(ang / 2)
+cs = math.pi * hc / 3 * ((D / 2) ** 2 + D / 2 * dd / 2 + (dd / 2) ** 2) + cyl(dd, T - hc)
+check("M4 countersink: ISO 10642 sizes and volume", h["feature"] == "M4 Countersink" and abs(h["volume_change"] + cs) < 1e-2, (h, cs))
+h = ok("hole", positions=[[10, 30, T]], type="tapped", size="M6", depth=8)
+r_ = h["diameter"] / 2
+tip = math.pi * r_ * r_ * (r_ / math.tan(math.radians(59))) / 3   # 118° drill point
+check("M6 tapped blind: 5 mm tap drill, thread 6.4 (80% of 8)", h["feature"] == "M6 Tapped Hole" and h["diameter"] == 5
+      and h["thread_depth"] == 6.4 and h["thread_diameter"] == 6, h)
+check("tapped hole volume: drill to 8 mm plus its 118° point", abs(h["volume_change"] + cyl(5, 8) + tip) < 1e-2, (h["volume_change"], -(cyl(5, 8) + tip)))
+h = ok("hole", positions=[[30, 30, T]], type="clearance", size="1/4", standard="ANSI Inch", through_all=True)
+check("ANSI Inch clearance", h["feature"] == '1/4" Clearance Hole' and h["standard"] == "ANSI Inch" and h["fit"] == "normal"
+      and abs(h["volume_change"] + cyl(h["diameter"], T)) < 1e-3, h)
+h = ok("hole", positions=[[45, 30, T]], type="clearance", size="M3", fit="close", through_all=True)
+check("M3 close fit is 3.2 mm", h["diameter"] == 3.2 and h["fit"] == "close", h)
+
+before = [x["name"] for x in ok("list_features")["features"]]
+for label, kw, words in (
+        ("positions on two faces", dict(positions=[[52, 30, T], [0, 20, 5]], type="hole", size="5", through_all=True), "different face"),
+        ("an unknown metric size", dict(positions=[[52, 30, T]], type="clearance", size="M7.5", through_all=True), "Unknown metric size"),
+        ("threads per inch", dict(positions=[[52, 30, T]], type="tapped", size="1/4-20", standard="ANSI Inch", through_all=True), "without threads per inch"),
+        ("depth and through_all", dict(positions=[[52, 30, T]], type="hole", size="5", depth=3, through_all=True), "not both"),
+        ("no depth", dict(positions=[[52, 30, T]], type="hole", size="5"), "Give depth"),
+        ("a point off the part", dict(positions=[[52, 30, 50]], type="hole", size="5", through_all=True), "No face"),
+        ("an unknown type", dict(positions=[[52, 30, T]], type="slot", size="5", through_all=True), "Unknown hole type"),
+        ("a thread depth not less than the depth", dict(positions=[[52, 30, T]], type="tapped", size="M4", depth=5, thread_depth=5), "less than depth"),
+        ("fit on a tapped hole", dict(positions=[[52, 30, T]], type="tapped", size="M4", depth=5, fit="close"), "fit is for")):
+    r = call("hole", **kw)
+    check(f"hole refuses {label}", not r["ok"] and words in r["error"]["message"], r)
+check("...and the refusals left nothing behind", [x["name"] for x in ok("list_features")["features"]] == before)
+ok("close_document", document=hl)
+
+# --- linear and circular patterns, and mirrors ----------------------------------------------------------------------------
+pt = ok("new_document", name="Pattern Test")["document"]
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": -50, "y1": -25, "x2": 50, "y2": 25}])
+ok("pad", depth=10)
+
+
+def cut_circle(at, radius, name):
+    sk = ok("create_sketch_on_face", point=[at[0], at[1], 10])
+    x, y = sketch_xy(sk["orientation"], [at[0], at[1], 10])
+    ok("draw_shapes", shapes=[{"type": "circle", "x": x, "y": y, "radius": radius}])
+    return ok("pocket", through_all=True, name=name)
+
+
+cut_circle((-40, -15), 3, "Vent")
+cut_circle((0, 0), 5, "Bore")
+H = math.pi * 9 * 10   # one vent
+names = lambda: [x["name"] for x in ok("list_features")["features"]]   # noqa: E731
+
+lp = ok("linear_pattern", features=["Vent"], direction="X", count=3, spacing=20)
+check("linear pattern: 3 along X, 20 apart", lp["feature"] == "Linear Pattern 3 x 20mm" and lp["instances"] == 3
+      and lp["direction1"]["vector"] == [1, 0, 0] and abs(lp["volume_change"] + 2 * H) < 1e-3 and "notes" not in lp, lp)
+ok("undo")
+lp = ok("linear_pattern", features=["Vent"], direction="X", count=3, spacing=15, direction2="Y", count2=2, spacing2=15)
+check("linear pattern grid: 3 x 15 by 2 x 15", lp["feature"] == "Linear Pattern 3 x 15mm by 2 x 15mm" and lp["instances"] == 6
+      and abs(lp["volume_change"] + 5 * H) < 1e-3, lp)
+fp = ok("get_feature_parameters", feature=lp["feature"])
+check("get_feature_parameters for a grid", fp["direction1"]["spacing"] == 15 and fp["direction2"]["count"] == 2
+      and fp["direction2"]["spacing"] == 15 and fp["direction2"]["reference"] == "Y" and fp["seeds"] == ["Vent"], fp)
+ok("undo")
+before = names()
+r = call("linear_pattern", features=["Vent"], direction="X", count=3, spacing=20, reverse=True)
+check("copies off the part are an error", not r["ok"] and "changed nothing" in r["error"]["message"], r)
+check("...and leave nothing behind", names() == before)
+# a flat face's direction is its normal, whichever way FreeCAD takes it: the reply's vector must say which
+r = call("linear_pattern", features=["Vent"], direction="face:0,-25,5", count=2, spacing=15)
+if not r["ok"]:
+    r = call("linear_pattern", features=["Vent"], direction="face:0,-25,5", count=2, spacing=15, reverse=True)
+check("a face direction reports the way the copies went", r["ok"] and r["result"]["direction1"]["vector"] == [0, 1, 0]
+      and abs(r["result"]["volume_change"] + H) < 1e-3, r)
+ok("undo")
+
+cp = ok("circular_pattern", features=["Vent"], axis="face:5,0,5", count=2)
+check("circular pattern about a bore: 2 over 360°", cp["feature"] == "Circular Pattern 2 over 360°" and cp["angle_between"] == 180
+      and abs(cp["volume_change"] + H) < 1e-3, cp)
+ok("undo")
+cp = ok("circular_pattern", features=["Vent"], axis="Top", count=4)
+check("circular pattern of 4 about Top's normal: two copies miss, and a note says so", "Z axis" in cp["axis"]
+      and abs(cp["volume_change"] + H) < 1e-3 and any("less than" in n for n in cp.get("notes", [])), cp)
+fp = ok("get_feature_parameters", feature=cp["feature"])
+check("get_feature_parameters for a circular pattern", fp["count"] == 4 and fp["angle"] == 360 and fp["axis"] == "Z", fp)
+ok("undo")
+
+mi = ok("mirror_features", features=["Vent"], plane="Right")
+check("mirror across Right", mi["feature"] == "Mirror of Vent" and mi["plane"] == "the Right plane" and abs(mi["volume_change"] + H) < 1e-3, mi)
+mi = ok("mirror_features", features=["Bore", "Vent"], plane="Front", name="Upper Vent")
+check("mirror two features across Front, named: the bore maps onto itself", mi["feature"] == "Upper Vent" and mi["seeds"] == ["Vent", "Bore"]
+      and abs(mi["volume_change"] + H) < 1e-3 and "notes" in mi, mi)
+before = names()
+for label, method, kw, words in (
+        ("a mirror off the part", "mirror_features", dict(features=["Vent"], plane="face:50,0,5"), "changed nothing"),
+        ("an axis as a mirror plane", "mirror_features", dict(features=["Vent"], plane="X"), "is an axis"),
+        ("a flat face as an axis", "circular_pattern", dict(features=["Vent"], axis="face:20,0,10", count=3), "not cylindrical"),
+        ("a mirror as a seed", "linear_pattern", dict(features=["Mirror of Vent"], direction="X", count=2, spacing=5), "copy its originals instead (Vent)"),
+        ("a sketch as a seed", "linear_pattern", dict(features=["Vent Sketch"], direction="X", count=2, spacing=5), "feature built from it"),
+        ("an unknown reference", "linear_pattern", dict(features=["Vent"], direction="Diagonal", count=2, spacing=5), "unknown reference"),
+        ("a missing spacing", "linear_pattern", dict(features=["Vent"], direction="X", count=2), "spacing"),
+        ("count2 without direction2", "linear_pattern", dict(features=["Vent"], direction="X", count=2, spacing=5, count2=2), "needs direction2"),
+        ("a single instance", "circular_pattern", dict(features=["Vent"], axis="Z", count=1), "count")):
+    r = call(method, **kw)
+    check(f"patterns refuse {label}", not r["ok"] and words in r["error"]["message"], r)
+check("...and the refusals left nothing behind", names() == before)
+ok("close_document", document=pt)
+
+# --- materials and mass -------------------------------------------------------------------------------------------------------
+mt = ok("new_document", name="Material Test")["document"]
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 40, "y2": 20}])
+ok("pad", depth=10)
+s = ok("get_model_summary")
+check("no material: no mass, and the summary says which body", s["total_mass_kg"] is None and s["no_material"] == ["Body"]
+      and s["bodies"][0]["material"] is None, s)
+lm = ok("list_materials", filter="6061")
+al = next((m for m in lm["materials"] if m["name"] == "Aluminum-6061-T6"), None)
+check("list_materials finds 6061 aluminium with its density", al is not None and al["density_kg_m3"] == 2700 and "Aluminum" in al["class"], lm)
+lm = ok("list_materials", filter="steel", limit=5)
+check("list_materials limits its results", lm["total"] > 5 and len(lm["materials"]) == 5, lm)
+check("every listed material has a density", all(m["density_kg_m3"] > 0 for m in ok("list_materials", limit=300)["materials"]))
+sm = ok("set_material", material="aluminum-6061-t6")
+check("set_material: any case, mass of 8000 mm³ of aluminium", sm["material"] == "Aluminum-6061-T6" and abs(sm["mass_kg"] - 0.0216) < 1e-9
+      and sm["bodies"][0]["body"] == "Body", sm)
+sk = ok("create_sketch_on_face", point=[20, 10, 10])
+x, y = sketch_xy(sk["orientation"], [20, 10, 10])
+ok("draw_shapes", shapes=[{"type": "circle", "x": x, "y": y, "radius": 3}])
+ok("pocket", through_all=True)
+s = ok("get_model_summary")
+want = (8000 - math.pi * 9 * 10) * 2.7e-6
+check("the mass follows features added after the material", abs(s["total_mass_kg"] - want) < 1e-6
+      and s["bodies"][0]["material"] == "Aluminum-6061-T6" and s["bodies"][0]["density_kg_m3"] == 2700, s)
+for label, kw, words in (("an unknown material", dict(material="Unobtainium"), "No material named"),
+                         ("a near miss, with close matches", dict(material="Aluminium 6061"), "Aluminum-6061-T6"),
+                         ("an unknown body", dict(material="Steel-Generic", body="Wing"), "No body named")):
+    r = call("set_material", **kw)
+    check(f"set_material refuses {label}", not r["ok"] and words in r["error"]["message"], r)
+mpath = os.path.join(tempfile.gettempdir(), "fcmcpnet_material_test.FCStd")
+ok("save_document", path=mpath)
+ok("close_document", document=mt)
+o = ok("open_document", path=mpath)
+s = ok("get_model_summary", document=o["document"])
+check("the material is saved with the part", s["bodies"][0]["material"] == "Aluminum-6061-T6" and abs(s["total_mass_kg"] - want) < 1e-6, s)
+ok("set_material", material="Steel-Generic", document=o["document"])
+ok("undo", document=o["document"])
+s = ok("get_model_summary", document=o["document"])
+check("undo takes back set_material", s["bodies"][0]["material"] == "Aluminum-6061-T6", s)
+ok("close_document", document=o["document"])
+os.remove(mpath)
+
 o = ok("open_document", path=path)
 check("the saved file opens again with its names", any(x["name"] == "Vent" for x in ok("list_features", document=o["document"])["features"]))
 ok("close_document", document=o["document"])

@@ -50,11 +50,14 @@ def describe():
 
 
 def _errors(doc):
-    """Names of the objects in the document that are in error, with their messages."""
+    """Names of the objects in the document that are in error, with their messages; objects out of use (suppressed, or a
+    sketch whose features are all suppressed) do not count."""
+    from .model import inactive
+
     found = {}
     for o in doc.Objects:
         try:
-            if "Invalid" in o.State or "Error" in o.State:
+            if ("Invalid" in o.State or "Error" in o.State) and not inactive(o):
                 found[o.Name] = o.getStatusString() if hasattr(o, "getStatusString") else "error"
         except Exception:
             pass

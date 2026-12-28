@@ -48,6 +48,27 @@ public sealed class FeatureTools(FreeCadSession fc)
         return (Made(r, "Cut"), r);
     });
 
+    /// <summary>MCP tool <c>revolve_sketch</c>.</summary>
+    [McpServerTool(Name = "revolve_sketch"), Description(
+        "Revolve a closed sketch profile around an axis, adding material (a FreeCAD Revolution) or cutting it (a Groove). Default axis: " +
+        "the one centerline in the sketch (draw it with draw_shapes type 'centerline'). The profile must lie on one side of the axis; it may " +
+        "touch it. Verify with get_model_summary: a full revolve of a rectangle from radius r1 to r2 and height h has volume pi*(r2²-r1²)*h. " +
+        "If the call fails, the part is left as it was.")]
+    public Task<string> Revolve(
+        [Description("Angle in degrees, 0 < angle <= 360 (default 360)")] double angle = 360,
+        [Description("Cut material instead of adding it (default false)")] bool cut = false,
+        [Description("Revolve the other way round (only matters below 360)")] bool reverse = false,
+        [Description("Revolve angle/2 to each side of the sketch plane (only matters below 360)")] bool both_directions = false,
+        [Description("The axis: centerline (default: the sketch's only centerline), \"centerline N\" when it has several (in the order drawn), " +
+                     "H or V (the sketch's own horizontal or vertical axis), or X, Y or Z (the part's axes)")] string? axis = null,
+        [Description(Docs.Sketch)] string? sketch = null,
+        [Description(Docs.Name)] string? name = null,
+        [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
+    {
+        var r = await fc.Call("revolve", new { angle, cut, reverse, both_directions, axis, sketch, name, document });
+        return (Made(r, cut ? "Cut" : "Revolved") + $" Axis: {r.Str("axis")}.", r);
+    });
+
     /// <summary>MCP tool <c>fillet_edges</c>.</summary>
     [McpServerTool(Name = "fillet_edges"), Description("Round edges of the part, picked by a point on each (edge 'point's from get_geometry).")]
     public Task<string> Fillet(
