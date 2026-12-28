@@ -127,7 +127,7 @@ def one_round(i):
     if MODE == "full":
         ok("get_view", view="iso", width=400, height=300)
     ok("get_model_summary")
-    ok("save_document", path=path)
+    ok("save_document", path=path, overwrite=True)
     ok("close_document", document=d)
     o = ok("open_document", path=path)
     ok("close_document", document=o["document"])

@@ -47,7 +47,9 @@ It has two halves:
 3. Choose **MCP > Start MCP server**. The report view shows `FreeCAD-MCP-NET 0.1.0 listening on 127.0.0.1:9890.`
    Tick **MCP > Start server with FreeCAD** to have it start every time.
 
-Settings are FreeCAD parameters under `Mod/FreeCAD-MCP-NET` (Tools > Edit parameters): `Port` (default 9890), `Token` (empty: none) and `AutoStart`.
+Settings are FreeCAD parameters under `Mod/FreeCAD-MCP-NET` (Tools > Edit parameters): `Port` (default 9890), `Token` and `AutoStart`.
+
+The first time the server starts, the add-on makes a random token and keeps it in `Token`. Every request must carry it. The add-on writes it to a file that only you can read, `FreeCAD-MCP-NET/token-9890` in your settings folder (`%APPDATA%` on Windows, `~/.config` on Linux), and the MCP server reads it from there, so there is nothing to copy. To use a token of your own, set `Token` and restart the add-on's server.
 
 ## Build and register the server
 
@@ -75,7 +77,7 @@ Claude Code: `claude mcp add freecad -- C:\path\to\FreeCAD-MCP-NET\publish\FreeC
 
 Use the published exe rather than `dotnet run`, which can print build output onto the MCP channel.
 
-Options: `--port PORT` (or `FREECAD_MCP_NET_PORT`) if you changed the add-on's port, and `--token TOKEN` (or `FREECAD_MCP_NET_TOKEN`) if you set a token in FreeCAD.
+Options: `--port PORT` (or `FREECAD_MCP_NET_PORT`) if you changed the add-on's port, and `--token TOKEN` (or `FREECAD_MCP_NET_TOKEN`) to give the token yourself instead of the server reading the add-on's token file, for example when FreeCAD runs under another account.
 
 ## Roadmap
 
@@ -143,7 +145,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 | --- | --- |
 | `get_freecad_info` | Connection check: FreeCAD and add-on versions, open documents, FreeCAD's memory use (with a warning when it is high) |
 | `create_new_part` | New part document (`name`) |
-| `open_document` / `save_document` / `close_document` | Open a `.FCStd`; save in place or to `path`; close (`save`) |
+| `open_document` / `save_document` / `close_document` | Open a `.FCStd`; save in place or to `path` (`overwrite` to replace another file); close (`save`) |
 | `list_open_documents` / `set_active_document` | Open documents, and which one tools work on |
 | `get_document_info` | File, saved and modified, dates, bodies with material, volume and mass, counts, and the session's unit |
 | `set_units` | Length unit for the session: `mm`, `cm`, `m`, `inch` or `ft`; any tool's own `unit` overrides it |
@@ -192,7 +194,7 @@ Lengths are millimetres unless `set_units` or a tool's own `unit` says otherwise
 - **Picking faces and edges.** Tools take a point on the face or edge (within 0.5 mm), as `get_geometry` reports them, instead of FreeCAD's `Face3`/`Edge7` names, which change when the model changes.
 - **Names.** A name is the object's Label in FreeCAD. Lookups match a Label before an internal name, because FreeCAD may give a new sketch the Label `Sketch` while another sketch's internal name is `Sketch`.
 - **Memory.** Measured with `tests/addon/memory_soak.py` on FreeCAD 26.3: FreeCAD with a window keeps a little memory from every document it has shown, even after closing it. That is about 0.4 MB for an empty document, and about 1 MB for a modelled one on Windows (0.3 MB on Linux). FreeCAD without a window keeps almost none, so this is FreeCAD's own, not the add-on's, and only restarting FreeCAD gives it back. Threads and handles do not grow. That is about 1 GB per thousand documents, harmless in a normal session; `get_freecad_info` and `get_document_info` report FreeCAD's memory and warn you to save and restart once it is more than half of the computer's.
-- **Safety.** The add-on listens on `127.0.0.1` only, refuses requests that carry an `Origin` header (so a web page cannot drive FreeCAD) or a `Host` other than the loopback address, and can require a token. It runs no Python code sent to it: it offers only its fixed operations.
+- **Safety.** The add-on listens on `127.0.0.1` only, refuses requests that carry an `Origin` header (so a web page cannot drive FreeCAD) or a `Host` other than the loopback address, and requires the token it made. It closes a connection that sends nothing for 30 seconds, serves at most 16 at once, and closes a connection after refusing a request. It runs no Python code sent to it: it offers only its fixed operations. `save_document` will not replace a different file without `overwrite`, and `open_document` opens only `.FCStd` files.
 
 ## Automated tests
 
@@ -211,6 +213,8 @@ python3 tests/addon/start_sandbox.py ~/apps/FreeCAD_26.3-Linux-x86_64.AppImage >
 python3 tests/addon/test_addon.py
 python3 tests/server/test_server.py publish/FreeCAD-MCP-NET
 ```
+
+`tests/addon/test_token.py` checks how the add-on makes and shares its token, without FreeCAD; CI runs it on every push.
 
 To check FreeCAD's memory over a long session, run `tests/addon/memory_soak.py` against the sandbox (300 rounds of two documents by default; `no_view` and `empty` modes narrow down where memory goes).
 

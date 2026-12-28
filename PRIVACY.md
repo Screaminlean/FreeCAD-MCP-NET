@@ -26,7 +26,7 @@ A client can show, store, or pass on prompts, tool arguments and tool results to
 - The published server is a single file that unpacks its bundled native PDF libraries at run time. FreeCAD, the operating system, the MCP client or an AI provider may also keep their own caches, temporary files, backups or logs.
 - The server writes diagnostic messages to standard error. A failed PDF read logs the exception, which may include file paths. The MCP client or the program hosting it may capture and keep these logs along with tool results.
 - The add-on writes short status messages (started, stopped, auto-start on or off) to FreeCAD's report view. It does not log requests.
-- If you set a token, it is stored in plain text in FreeCAD's parameters and wherever you give it to the server (see [SECURITY.md](SECURITY.md)).
+- The add-on's token is stored in plain text in FreeCAD's parameters, in its token file in your settings folder, and wherever you give it to the server yourself (see [SECURITY.md](SECURITY.md)).
 
 ## Reducing exposure
 

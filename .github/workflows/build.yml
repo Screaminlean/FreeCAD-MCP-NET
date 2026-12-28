@@ -50,6 +50,9 @@ jobs:
       - name: Server lists its tools over stdio
         run: python tests/server/check_tools.py publish/${{ matrix.exe }}
 
+      - name: Add-on token handling (no FreeCAD needed)
+        run: python tests/addon/test_token.py
+
       # The add-on goes next to the server; SkiaSharp's native debug symbols (85 MB on Windows) are not needed to run it
       - name: Gather the add-on
         shell: pwsh

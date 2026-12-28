@@ -61,10 +61,34 @@ check("refuses a missing token", raw({"method": "ping"}, {"Authorization": None}
 check("refuses a wrong token", raw({"method": "ping"}, {"Authorization": "Bearer nope"})[0] == 401)
 check("refuses a web page (Origin header)", raw({"method": "ping"}, {"Origin": "http://evil.example"})[0] == 403)
 check("refuses another path", raw({"method": "ping"}, path="/other")[0] == 404)
+import http.client
+
+conn = http.client.HTTPConnection("127.0.0.1", PORT, timeout=10)
+conn.request("POST", "/rpc", body=json.dumps({"method": "ping"}), headers={"Content-Type": "application/json"})
+resp = conn.getresponse()
+resp.read()
+check("a refused request closes its connection", resp.status == 401 and resp.getheader("Connection", "").lower() == "close", resp.status)
+conn.close()
 r = call("no_such_op")
 check("reports an unknown operation", not r["ok"] and r["error"]["code"] == "unknown_method")
 r = call("pad", dpeth=5)
 check("reports a misspelt parameter", not r["ok"] and "dpeth" in r["error"]["message"], r)
+
+import socket
+import time
+
+idle = [socket.create_connection(("127.0.0.1", PORT)) for _ in range(16)]   # the most served at once, sending nothing
+time.sleep(0.5)
+try:
+    raw({"method": "ping"})
+    refused = False
+except (urllib.error.URLError, ConnectionError, OSError):
+    refused = True
+check("a connection past the 16th is closed at once", refused)
+for s_ in idle:
+    s_.close()
+time.sleep(0.5)
+check("once idle connections close, requests are served again", raw({"method": "ping"})[0] == 200)
 
 # --- status ----------------------------------------------------------------------------------------------
 st = ok("status")
@@ -145,8 +169,18 @@ check("summary lists the open sketch as not fully defined", s["sketches_not_full
 v = ok("get_view", view="iso", width=320, height=240)
 check("get_view returns a PNG", v["mime_type"] == "image/png" and v["data"].startswith("iVBOR"))
 path = os.path.join(tempfile.gettempdir(), "fcmcpnet_addon_test.FCStd")
+if os.path.exists(path):
+    os.remove(path)
 sv = ok("save_document", path=path)
 check("save_document writes the file", os.path.isfile(path) and sv["file"].lower() == path.lower(), sv)
+check("save_document saves again to its own file", ok("save_document", path=path)["file"].lower() == path.lower())
+other = ok("new_document", name="Overwrite Test")["document"]
+r = call("save_document", document=other, path=path)
+check("save_document will not replace another file", not r["ok"] and r["error"]["code"] == "file_exists", r)
+ok("close_document", document=other)
+ok("set_active_document", document=doc)
+r = call("open_document", path=os.path.join(tempfile.gettempdir(), "fcmcpnet_not_freecad.txt"))
+check("open_document refuses a file that is not .FCStd", not r["ok"] and ".FCStd" in r["error"]["message"], r)
 for ext in (".step", ".stl"):
     out = os.path.join(tempfile.gettempdir(), "fcmcpnet_addon_test" + ext)
     if os.path.exists(out):
@@ -453,7 +487,7 @@ check("get_document_info's counts", di["sketches"] == 2 and di["features"] == 2 
       and di["undo_steps"] >= 4 and di["checkpoints"] == [], di)
 check("get_document_info in cm", abs(ok("get_document_info", unit="cm")["total_volume"] - (8000 - math.pi * 90) / 1000) < 1e-6)
 mpath = os.path.join(tempfile.gettempdir(), "fcmcpnet_material_test.FCStd")
-ok("save_document", path=mpath)
+ok("save_document", path=mpath, overwrite=True)
 di = ok("get_document_info")
 check("get_document_info after saving", di["saved"] and os.path.samefile(di["file"], mpath) and di["file_bytes"] == os.path.getsize(mpath)
       and di["last_saved"] and not di["modified"], di)
