@@ -18,7 +18,8 @@ public static class ModelingPrompt
     public const string Strategy = """
         # Modeling parts in FreeCAD
 
-        All lengths are millimetres and all angles degrees.
+        Lengths are millimetres unless `set_units` (or a tool's own `unit`) says otherwise; angles are always degrees. Replies say
+        their unit when it matters.
 
         ## Workflow
         1. `get_freecad_info` to check the connection, then `create_new_part` (or `open_document`).

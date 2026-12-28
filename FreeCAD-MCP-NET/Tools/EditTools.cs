@@ -13,7 +13,7 @@ public sealed class EditTools(FreeCadSession fc)
         " A feature that still has its default name (\"Pad 10mm\") is renamed to match its new settings (\"Pad 25mm\"); a name you gave it is kept.";
 
     static string Volumes(JsonElement r)
-        => $"volume {r.Num("volume_before"):0.###} -> {r.Num("volume_after"):0.###} mm³ ({r.Num("volume_change") ?? 0:+0.###;-0.###;0}).";
+        => $"volume {r.Num("volume_before"):0.###} -> {r.Num("volume_after"):0.###} {r.Unit()}³ ({r.Num("volume_change") ?? 0:+0.###;-0.###;0}).";
 
     /// <summary>MCP tool <c>get_feature_parameters</c>.</summary>
     [McpServerTool(Name = "get_feature_parameters"), Description(
@@ -22,9 +22,10 @@ public sealed class EditTools(FreeCadSession fc)
         "on the edge in the part as it is before the feature (pass these to edit_fillet_edges remove). Also whether it is suppressed or in error.")]
     public Task<string> Parameters(
         [Description("Feature name from list_features, e.g. Pad 10mm or Fillet R2mm")] string feature,
+        [Description(Docs.Unit)] string? unit = null,
         [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {
-        var r = await fc.Call("get_feature_parameters", new { feature, document });
+        var r = await fc.Call("get_feature_parameters", new { feature, document, unit });
         return ($"{r.Str("feature")} ({r.Str("type")}).", r);
     });
 
@@ -37,12 +38,13 @@ public sealed class EditTools(FreeCadSession fc)
     public Task<string> EditExtrude(
         [Description("Feature name from list_features, e.g. Pad 10mm or Pocket Through All")] string feature,
         [Description("blind | mid_plane | through_all | up_to_next | up_to_surface")] string? end_condition = null,
-        [Description("Depth in mm, for blind or mid_plane")] double? depth = null,
+        [Description("Depth in the length unit, for blind or mid_plane")] double? depth = null,
         [Description("For up_to_surface: a point [x, y, z] on the face to end at, from get_geometry")] double[]? up_to_face = null,
         [Description("true to extrude or cut the other way, false for the original way")] bool? reverse = null,
+        [Description(Docs.Unit)] string? unit = null,
         [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {
-        var r = await fc.Call("edit_extrude", new { feature, end_condition, depth, up_to_face, reverse, document });
+        var r = await fc.Call("edit_extrude", new { feature, end_condition, depth, up_to_face, reverse, document, unit });
         return ($"Changed '{r.Str("feature")}'; {Volumes(r)}{r.Notes()}", r);
     });
 
@@ -56,11 +58,12 @@ public sealed class EditTools(FreeCadSession fc)
         [Description("Feature name from list_features, e.g. Fillet R2mm or Chamfer 1mm")] string feature,
         [Description("Points [x, y, z] on edges to add")] double[][]? add = null,
         [Description("Points [x, y, z] on edges to remove (from get_feature_parameters)")] double[][]? remove = null,
-        [Description("New radius in mm, for a fillet")] double? radius = null,
-        [Description("New distance in mm, for a chamfer")] double? distance = null,
+        [Description("New radius in the length unit, for a fillet")] double? radius = null,
+        [Description("New distance in the length unit, for a chamfer")] double? distance = null,
+        [Description(Docs.Unit)] string? unit = null,
         [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {
-        var r = await fc.Call("edit_fillet_edges", new { feature, add, remove, radius, distance, document });
+        var r = await fc.Call("edit_fillet_edges", new { feature, add, remove, radius, distance, document, unit });
         return ($"Changed '{r.Str("feature")}'; {Volumes(r)}{r.Notes()}", r);
     });
 
@@ -75,9 +78,10 @@ public sealed class EditTools(FreeCadSession fc)
     public Task<string> Suppress(
         [Description("Feature names, e.g. [\"Fillet R2mm\", \"Pocket 5mm\"]")] string[] features,
         [Description("true to suppress (default), false to unsuppress")] bool suppress = true,
+        [Description(Docs.Unit)] string? unit = null,
         [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {
-        var r = await fc.Call("suppress_features", new { features, suppress, document });
+        var r = await fc.Call("suppress_features", new { features, suppress, document, unit });
         var changed = r.Items("changed").Select(x => x.GetString()).ToList();
         var also = r.Items("also_suppressed").Select(x => x.GetString()).ToList();
         var verb = suppress ? "Suppressed" : "Unsuppressed";

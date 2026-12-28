@@ -32,9 +32,10 @@ public sealed class MaterialTools(FreeCadSession fc)
     public Task<string> Set(
         [Description("Exact material name from list_materials")] string material,
         [Description("Optional body name (default: every body in the document)")] string? body = null,
+        [Description(Docs.Unit)] string? unit = null,
         [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {
-        var r = await fc.Call("set_material", new { material, body, document });
+        var r = await fc.Call("set_material", new { material, body, document, unit });
         return ($"Material set to {r.Str("material")} ({r.Num("density_kg_m3"):0.###} kg/m³) on {r.Items("bodies").Count()} body(ies); " +
                 $"mass {r.Num("mass_kg"):0.######} kg.", r);
     });

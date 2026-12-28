@@ -23,7 +23,7 @@ public sealed class PatternTools(FreeCadSession fc)
     static string Made(JsonElement r, string verb)
     {
         var change = r.Num("volume_change") ?? 0;
-        return $"{verb} '{r.Str("feature")}'; volume {r.Num("volume_before"):0.###} -> {r.Num("volume_after"):0.###} mm³ ({change:+0.###;-0.###;0}).{r.Notes()}";
+        return $"{verb} '{r.Str("feature")}'; volume {r.Num("volume_before"):0.###} -> {r.Num("volume_after"):0.###} {r.Unit()}³ ({change:+0.###;-0.###;0}).{r.Notes()}";
     }
 
     /// <summary>MCP tool <c>linear_pattern</c>.</summary>
@@ -36,16 +36,17 @@ public sealed class PatternTools(FreeCadSession fc)
         [Description(FeaturesDoc)] string[] features,
         [Description("Direction 1: " + RefDoc)] string direction,
         [Description("Instances along direction 1, including the original (1-1000)")] int count,
-        [Description("Distance in mm between instances along direction 1")] double? spacing = null,
+        [Description("Distance in the length unit between instances along direction 1")] double? spacing = null,
         [Description("Reverse direction 1")] bool reverse = false,
         [Description("Optional direction 2 for a grid, in the same forms as direction")] string? direction2 = null,
         [Description("Instances along direction 2, including the original (default 1)")] int count2 = 1,
-        [Description("Distance in mm between instances along direction 2")] double? spacing2 = null,
+        [Description("Distance in the length unit between instances along direction 2")] double? spacing2 = null,
         [Description("Reverse direction 2")] bool reverse2 = false,
         [Description(Name + "'Linear Pattern 3 x 20mm'.")] string? name = null,
+        [Description(Docs.Unit)] string? unit = null,
         [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {
-        var r = await fc.Call("linear_pattern", new { features, direction, count, spacing, reverse, direction2, count2, spacing2, reverse2, name, document });
+        var r = await fc.Call("linear_pattern", new { features, direction, count, spacing, reverse, direction2, count2, spacing2, reverse2, name, document, unit });
         return (Made(r, $"Patterned {r.Num("instances")} instance(s) as"), r);
     });
 
@@ -62,9 +63,10 @@ public sealed class PatternTools(FreeCadSession fc)
         [Description("Total angle the instances are spread over, in degrees (default 360)")] double angle = 360,
         [Description("Go round the other way (only matters below 360)")] bool reverse = false,
         [Description(Name + "'Circular Pattern 6 over 360°'.")] string? name = null,
+        [Description(Docs.Unit)] string? unit = null,
         [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {
-        var r = await fc.Call("circular_pattern", new { features, axis, count, angle, reverse, name, document });
+        var r = await fc.Call("circular_pattern", new { features, axis, count, angle, reverse, name, document, unit });
         return (Made(r, $"Patterned {r.Num("instances")} instance(s), {r.Num("angle_between"):0.###}° apart, as") + $" Axis: {r.Str("axis")}.", r);
     });
 
@@ -77,9 +79,10 @@ public sealed class PatternTools(FreeCadSession fc)
         [Description(FeaturesDoc)] string[] features,
         [Description("The mirror plane: 'Top', 'Front', 'Right', a datum plane name, or 'face:x,y,z'")] string plane,
         [Description(Name + "'Mirror of <feature>' for one feature (else FreeCAD's name).")] string? name = null,
+        [Description(Docs.Unit)] string? unit = null,
         [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {
-        var r = await fc.Call("mirror_features", new { features, plane, name, document });
+        var r = await fc.Call("mirror_features", new { features, plane, name, document, unit });
         return (Made(r, "Mirrored as") + $" Plane: {r.Str("plane")}.", r);
     });
 }

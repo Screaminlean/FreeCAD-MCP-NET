@@ -66,8 +66,8 @@ expected = {"get_freecad_info", "create_new_part", "open_document", "save_docume
             "linear_pattern", "circular_pattern", "mirror_features",
             "list_materials", "set_material", "create_plane",
             "create_checkpoint", "list_checkpoints", "rollback_to_checkpoint", "delete_checkpoint",
-            "sweep", "loft"}
-check("all 41 tools are listed", set(names) == expected, set(names) ^ expected)
+            "sweep", "loft", "set_units"}
+check("all 42 tools are listed", set(names) == expected, set(names) ^ expected)
 check("the modelling prompt is listed", any(p["name"] == "modeling_strategy" for p in rpc("prompts/list")["prompts"]))
 
 text, _ = ok("get_freecad_info")
@@ -174,6 +174,23 @@ text, sm = ok("set_material", material="Steel-Generic")
 text2, summ = ok("get_model_summary")
 check("set_material over MCP, and the mass in get_model_summary", sm["density_kg_m3"] == 7900 and summ["total_mass_kg"] > 0
       and abs(summ["total_mass_kg"] - summ["total_volume"] * 7.9e-6) < 1e-6 and ", mass " in text2 and " kg." in text2, (text, text2))
+ok("close_document")
+
+# units: the session's unit, and a tool's own unit
+text, u = ok("set_units", unit="inches")
+check("set_units", u == {"unit": "inch", "symbol": "in"} and "inch" in text, text)
+ok("create_new_part", name="Inch Block")
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 2, "y2": 1}])
+text, p = ok("extrude_sketch", depth=0.5)
+check("the session's unit reaches the add-on", p["feature"] == "Pad 0.5in" and abs(p["volume_change"] - 1) < 1e-9 and "in³" in text, text)
+text, sm = ok("get_model_summary", unit="mm")
+check("a tool's own unit overrides it", abs(sm["total_volume"] - 25.4 ** 3) < 1e-3 and "mm³" in text, text)
+err, content = tool("set_units", unit="furlong")
+check("set_units refuses an unknown unit", err and "Unknown unit 'furlong'" in content[0]["text"], content)
+text, u = ok("set_units", unit="mm")
+text, sm = ok("get_model_summary")
+check("back to mm", abs(sm["total_volume"] - 25.4 ** 3) < 1e-3 and sm["unit"] == "mm", text)
 ok("close_document")
 proc.stdin.close()
 proc.wait(10)

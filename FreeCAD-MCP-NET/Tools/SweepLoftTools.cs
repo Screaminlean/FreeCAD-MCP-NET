@@ -12,7 +12,7 @@ public sealed class SweepLoftTools(FreeCadSession fc)
     static string Made(JsonElement r, string verb)
     {
         var change = r.Num("volume_change") ?? 0;
-        return $"{verb} '{r.Str("feature")}'; volume {r.Num("volume_before"):0.###} -> {r.Num("volume_after"):0.###} mm³ ({change:+0.###;-0.###;0}).{r.Notes()}";
+        return $"{verb} '{r.Str("feature")}'; volume {r.Num("volume_before"):0.###} -> {r.Num("volume_after"):0.###} {r.Unit()}³ ({change:+0.###;-0.###;0}).{r.Notes()}";
     }
 
     /// <summary>MCP tool <c>sweep</c>.</summary>
@@ -28,15 +28,16 @@ public sealed class SweepLoftTools(FreeCadSession fc)
     public Task<string> Sweep(
         [Description("The path sketch's name, from list_features")] string path,
         [Description("The profile sketch's name. Leave empty and give circle_diameter for a round profile")] string? profile = null,
-        [Description("Diameter in mm of a round profile centred on the path, instead of a profile sketch")] double? circle_diameter = null,
+        [Description("Diameter in the length unit of a round profile centred on the path, instead of a profile sketch")] double? circle_diameter = null,
         [Description("Cut material instead of adding it (default false)")] bool cut = false,
         [Description("Optional name for the sweep, e.g. 'Handle'; its path and profile sketches are then named after it ('Handle Path', " +
                      "'Handle Profile') if they still have FreeCAD's names. Default: 'Sweep Ø6mm' for a round profile, else 'Sweep'. " +
                      "Must not already be used.")] string? name = null,
+        [Description(Docs.Unit)] string? unit = null,
         [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {
-        var r = await fc.Call("sweep", new { path, profile, circle_diameter, cut, name, document });
-        return (Made(r, cut ? "Cut" : "Swept") + $" Path: '{r.Str("path")}', {r.Num("path_length"):0.###} mm long; profile '{r.Str("profile")}'.", r);
+        var r = await fc.Call("sweep", new { path, profile, circle_diameter, cut, name, document, unit });
+        return (Made(r, cut ? "Cut" : "Swept") + $" Path: '{r.Str("path")}', {r.Num("path_length"):0.###} {r.Unit()} long; profile '{r.Str("profile")}'.", r);
     });
 
     /// <summary>MCP tool <c>loft</c>.</summary>
@@ -54,9 +55,10 @@ public sealed class SweepLoftTools(FreeCadSession fc)
         [Description("Flat (ruled) sides between profiles instead of smooth ones (default false)")] bool ruled = false,
         [Description("Optional name for the loft, e.g. 'Nozzle'; its profile sketches are then named after it ('Nozzle Profile 1', ...) " +
                      "if they still have FreeCAD's names. Default: 'Loft'. Must not already be used.")] string? name = null,
+        [Description(Docs.Unit)] string? unit = null,
         [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {
-        var r = await fc.Call("loft", new { profiles, cut, closed, ruled, name, document });
+        var r = await fc.Call("loft", new { profiles, cut, closed, ruled, name, document, unit });
         return (Made(r, cut ? "Cut" : "Lofted") + $" Profiles: {string.Join(", ", r.Items("profiles").Select(p => p.GetString()))}.", r);
     });
 }

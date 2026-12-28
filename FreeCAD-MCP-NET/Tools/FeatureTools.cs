@@ -13,21 +13,22 @@ public sealed class FeatureTools(FreeCadSession fc)
     {
         var change = r.Num("volume_change") ?? 0;
         return $"{verb} '{r.Str("feature")}'" + (r.Str("sketch") is { } s ? $" from '{s}'" : "") +
-               $"; volume {r.Num("volume_before"):0.###} -> {r.Num("volume_after"):0.###} mm³ ({change:+0.###;-0.###;0}).{r.Notes()}";
+               $"; volume {r.Num("volume_before"):0.###} -> {r.Num("volume_after"):0.###} {r.Unit()}³ ({change:+0.###;-0.###;0}).{r.Notes()}";
     }
 
     /// <summary>MCP tool <c>extrude_sketch</c>.</summary>
     [McpServerTool(Name = "extrude_sketch"), Description(
         "Extrude a closed sketch profile into solid (a FreeCAD Pad), along the sketch's normal. If the call fails, the part is left as it was.")]
     public Task<string> Extrude(
-        [Description("Depth in mm (default 10)")] double depth = 10,
+        [Description("Depth in the length unit (default 10)")] double depth = 10,
         [Description("Extrude half the depth each way (default false)")] bool both_directions = false,
         [Description("Extrude the other way, against the sketch's normal (default false)")] bool reverse = false,
         [Description(Docs.Sketch)] string? sketch = null,
         [Description(Docs.Name)] string? name = null,
+        [Description(Docs.Unit)] string? unit = null,
         [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {
-        var r = await fc.Call("pad", new { depth, both_directions, reverse, sketch, name, document });
+        var r = await fc.Call("pad", new { depth, both_directions, reverse, sketch, name, document, unit });
         return (Made(r, "Extruded"), r);
     });
 
@@ -36,15 +37,16 @@ public sealed class FeatureTools(FreeCadSession fc)
         "Cut a closed sketch profile into the solid (a FreeCAD Pocket), into the material from the sketch's plane. " +
         "A sketch on a face cuts into the part by default. Check volume_change: zero means the cut missed. If the call fails, the part is left as it was.")]
     public Task<string> Cut(
-        [Description("Depth in mm (default 10); ignored with through_all")] double depth = 10,
+        [Description("Depth in the length unit (default 10); ignored with through_all")] double depth = 10,
         [Description("Cut through the whole part (default false)")] bool through_all = false,
         [Description("Cut half the depth each way, or through all both ways (default false)")] bool both_directions = false,
         [Description("Cut the other way (default false)")] bool reverse = false,
         [Description(Docs.Sketch)] string? sketch = null,
         [Description(Docs.Name)] string? name = null,
+        [Description(Docs.Unit)] string? unit = null,
         [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {
-        var r = await fc.Call("pocket", new { depth, through_all, both_directions, reverse, sketch, name, document });
+        var r = await fc.Call("pocket", new { depth, through_all, both_directions, reverse, sketch, name, document, unit });
         return (Made(r, "Cut"), r);
     });
 
@@ -63,9 +65,10 @@ public sealed class FeatureTools(FreeCadSession fc)
                      "H or V (the sketch's own horizontal or vertical axis), or X, Y or Z (the part's axes)")] string? axis = null,
         [Description(Docs.Sketch)] string? sketch = null,
         [Description(Docs.Name)] string? name = null,
+        [Description(Docs.Unit)] string? unit = null,
         [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {
-        var r = await fc.Call("revolve", new { angle, cut, reverse, both_directions, axis, sketch, name, document });
+        var r = await fc.Call("revolve", new { angle, cut, reverse, both_directions, axis, sketch, name, document, unit });
         return (Made(r, cut ? "Cut" : "Revolved") + $" Axis: {r.Str("axis")}.", r);
     });
 
@@ -73,11 +76,12 @@ public sealed class FeatureTools(FreeCadSession fc)
     [McpServerTool(Name = "fillet_edges"), Description("Round edges of the part, picked by a point on each (edge 'point's from get_geometry).")]
     public Task<string> Fillet(
         [Description(Docs.Edges)] double[][] edges,
-        [Description("Radius in mm (default 2)")] double radius = 2,
+        [Description("Radius in the length unit (default 2)")] double radius = 2,
         [Description(Docs.Name)] string? name = null,
+        [Description(Docs.Unit)] string? unit = null,
         [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {
-        var r = await fc.Call("fillet", new { edges, radius, name, document });
+        var r = await fc.Call("fillet", new { edges, radius, name, document, unit });
         return (Made(r, $"Filleted {r.Num("edges")} edge(s) as"), r);
     });
 
@@ -85,11 +89,12 @@ public sealed class FeatureTools(FreeCadSession fc)
     [McpServerTool(Name = "chamfer_edges"), Description("Bevel edges of the part by an equal distance each way, picked by a point on each (edge 'point's from get_geometry).")]
     public Task<string> Chamfer(
         [Description(Docs.Edges)] double[][] edges,
-        [Description("Distance in mm along each face (default 2)")] double distance = 2,
+        [Description("Distance in the length unit along each face (default 2)")] double distance = 2,
         [Description(Docs.Name)] string? name = null,
+        [Description(Docs.Unit)] string? unit = null,
         [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {
-        var r = await fc.Call("chamfer", new { edges, distance, name, document });
+        var r = await fc.Call("chamfer", new { edges, distance, name, document, unit });
         return (Made(r, $"Chamfered {r.Num("edges")} edge(s) as"), r);
     });
 
@@ -116,9 +121,9 @@ public sealed class FeatureTools(FreeCadSession fc)
 
     /// <summary>MCP tool <c>undo</c>.</summary>
     [McpServerTool(Name = "undo"), Description("Undo the last change. Each tool call that changed the part is one step.")]
-    public Task<string> Undo([Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
+    public Task<string> Undo([Description(Docs.Unit)] string? unit = null, [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {
-        var r = await fc.Call("undo", new { document });
-        return ($"Undid {r.Str("undone") ?? "the last step"}; volume is now {r.Num("volume"):0.###} mm³.", r);
+        var r = await fc.Call("undo", new { document, unit });
+        return ($"Undid {r.Str("undone") ?? "the last step"}; volume is now {r.Num("volume"):0.###} {r.Unit()}³.", r);
     });
 }

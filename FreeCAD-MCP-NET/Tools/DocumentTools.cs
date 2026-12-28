@@ -72,4 +72,15 @@ public sealed class DocumentTools(FreeCadSession fc)
         var r = await fc.Call("set_active_document", new { document });
         return ($"'{r.Str("label")}' is now active.", r);
     });
+
+    /// <summary>MCP tool <c>set_units</c>.</summary>
+    [McpServerTool(Name = "set_units"), Description(
+        "Set the length unit for this session: mm (the default), cm, m, inch or ft. Every tool then takes and reports lengths and points " +
+        "in it, areas and volumes in its square and cube, and names features in it (\"Pad 0.5in\"). Angles stay degrees, mass kg and " +
+        "density kg/m³. Any tool's own unit overrides it for that call. The model itself is unchanged: FreeCAD keeps it in mm.")]
+    public Task<string> SetUnits([Description("mm, cm, m, inch or ft")] string unit) => Reply.Do(() =>
+    {
+        var name = Units.SetDefault(unit);
+        return Task.FromResult(($"Lengths are now in {name} ({Units.Symbol(name)}).", (object?)new { unit = name, symbol = Units.Symbol(name) }));
+    });
 }

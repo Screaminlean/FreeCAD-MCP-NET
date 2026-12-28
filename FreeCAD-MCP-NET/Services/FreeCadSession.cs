@@ -54,7 +54,15 @@ public sealed class FreeCadSession : IDisposable
     public async Task<JsonElement> Call(string method, object? parameters = null, double timeoutSeconds = 120, CancellationToken ct = default)
     {
         await EnsureProtocol(ct);
-        return await Send(method, parameters, timeoutSeconds, ct);
+        return await Send(method, WithUnit(parameters), timeoutSeconds, ct);
+    }
+
+    /// <summary>The call's parameters with the session's unit added, unless the tool was given its own.</summary>
+    static System.Text.Json.Nodes.JsonObject WithUnit(object? parameters)
+    {
+        var node = parameters is null ? new System.Text.Json.Nodes.JsonObject() : JsonSerializer.SerializeToNode(parameters, Json)?.AsObject() ?? [];
+        if (node["unit"] is null) node["unit"] = Units.Default;
+        return node;
     }
 
     async Task EnsureProtocol(CancellationToken ct)
