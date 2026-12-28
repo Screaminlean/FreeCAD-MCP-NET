@@ -44,6 +44,9 @@ public static class JsonFields
     public static IEnumerable<JsonElement> Items(this JsonElement e, string name)
         => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array ? v.EnumerateArray() : [];
 
+    /// <summary>The unit of a reply's lengths ("mm", "in" ...).</summary>
+    public static string Unit(this JsonElement e) => e.Str("unit") ?? "mm";
+
     /// <summary>The add-on's notes, joined for a reply, or "".</summary>
     public static string Notes(this JsonElement e)
     {

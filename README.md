@@ -85,8 +85,8 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 
 - [x] Check the connection and report FreeCAD's and the add-on's versions (`get_freecad_info`).
 - [x] Create parts; open, save (and save as), and close documents; list open documents and choose the active one (`create_new_part`, `open_document`, `save_document`, `close_document`, `list_open_documents`, `set_active_document`).
-- [ ] Units other than millimetres (`set_units`, and a `unit` on every tool).
-- [ ] Get document details: file, bodies, materials (`get_document_info`).
+- [x] Units other than millimetres: mm, cm, m, inch or ft for the session, or for one call (`set_units`, and a `unit` on every tool that takes or reports a length).
+- [x] Get document details: file, whether it is saved, dates, each body's material, volume and mass, and counts of sketches, features, reference planes, undo steps and checkpoints (`get_document_info`).
 
 ### Sketches and constraints
 
@@ -137,7 +137,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Windows and Linux: built on every push, and tested end to end against FreeCAD 26.3 on both.
 - [ ] macOS: builds, but requires testing on a Mac (and signing, so macOS lets a downloaded server run).
 
-## Tools (41)
+## Tools (43)
 
 | Tool | What it does |
 | --- | --- |
@@ -145,6 +145,8 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 | `create_new_part` | New part document (`name`) |
 | `open_document` / `save_document` / `close_document` | Open a `.FCStd`; save in place or to `path`; close (`save`) |
 | `list_open_documents` / `set_active_document` | Open documents, and which one tools work on |
+| `get_document_info` | File, saved and modified, dates, bodies with material, volume and mass, counts, and the session's unit |
+| `set_units` | Length unit for the session: `mm`, `cm`, `m`, `inch` or `ft`; any tool's own `unit` overrides it |
 | `create_sketch` | Sketch on `XY` (Top), `XZ` (Front), `YZ` (Right) or a reference plane by name (`name?`) |
 | `create_plane` | Reference plane by `method`: `offset`, `angle`, `mid`, `three_points`, `normal_to_edge`, `parallel_through_point`, from `reference`, `edge`, `points`, `second` (`flip`, `name?`) |
 | `create_sketch_on_face` | Sketch on the flat face at `point` (`name?`) |
@@ -180,6 +182,7 @@ All lengths are millimetres and all angles degrees. Replies are `[SUCCESS] messa
 ## Implementation notes
 
 - **One request, one undo step.** The add-on runs every change on FreeCAD's GUI thread inside a document transaction. It recomputes afterwards, and if the call failed or left a feature in error it aborts the transaction, so nothing half-built stays in the model, and `undo` reverts exactly one tool call.
+- **Units.** FreeCAD keeps the model in millimetres; only what goes in and comes out changes. The add-on converts a call's lengths and points to millimetres, and its reply's lengths, points, areas and volumes back, so every tool works the same way in any unit; a reply that holds measurements says its `unit`. Angles stay degrees, mass kg and density kg/m³. Feature names follow the unit (`Pad 0.5in`). The session starts in mm each time the server starts.
 - **Checkpoints.** Each change's undo step is named after its operation and numbered (`pocket #12`). A checkpoint remembers the newest step when it is made; rolling back undoes every step above it, so the part is exactly as it was, and refuses if that step has been undone or has dropped off FreeCAD's undo history. FreeCAD keeps 20 steps unless *Maximum Undo/Redo steps* is raised under Preferences > General > Document. Checkpoints last until the document is closed.
 - **Fully defined sketches.** `draw_shapes` dimensions each new point from the sketch origin and makes a point that lands on an existing one coincident instead. Rectangles are four lines held horizontal and vertical with a width and height; circles get a diameter; arcs a sweep angle, or, when both ends are joined to other shapes, one coordinate of their centre (a radius would be degenerate for a half circle).
 - **Suppressing.** FreeCAD's `Suppressed` setting makes a feature pass its input through unchanged. A feature built on its geometry (a fillet on its edges, a sketch on its face) then fails, so `suppress_features` suppresses those too. A sketch cannot be suppressed: while every feature using it is suppressed it counts as inactive, not as an error, even though its face is gone, and it finds the face again when they are unsuppressed.

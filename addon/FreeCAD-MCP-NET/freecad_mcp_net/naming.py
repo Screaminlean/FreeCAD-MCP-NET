@@ -56,7 +56,10 @@ def num(v):
 
 
 def length(v):
-    return f"{num(v)}mm"
+    """A length in mm as it reads in a name, in the unit of the call in progress: "10mm", "0.5in"."""
+    from . import units
+
+    return f"{num(units.from_mm(v))}{units.symbol()}"
 
 
 def angle(v):

@@ -17,9 +17,10 @@ public sealed class SketchTools(FreeCadSession fc)
     public Task<string> Create(
         [Description("XY (Top), XZ (Front), YZ (Right), or the name of a reference plane from create_plane. Default XY.")] string plane = "XY",
         [Description(Docs.SketchName)] string? name = null,
+        [Description(Docs.Unit)] string? unit = null,
         [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {
-        var r = await fc.Call("create_sketch", new { plane, name, document });
+        var r = await fc.Call("create_sketch", new { plane, name, document, unit });
         return ($"Created sketch '{r.Str("sketch")}' on the {r.Str("plane")} plane of {r.Str("body")}.", r);
     });
 
@@ -28,18 +29,19 @@ public sealed class SketchTools(FreeCadSession fc)
         "Create a sketch on a flat face of the part, picked by a point on it (a face 'point' from get_geometry). " +
         "The reply's orientation maps sketch coordinates to model space: a sketch point (x, y) is at origin + x * x_axis + y * y_axis.")]
     public Task<string> CreateOnFace(
-        [Description("A point [x, y, z] in mm on the face, from get_geometry")] double[] point,
+        [Description("A point [x, y, z] in the length unit on the face, from get_geometry")] double[] point,
         [Description(Docs.SketchName)] string? name = null,
+        [Description(Docs.Unit)] string? unit = null,
         [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {
-        var r = await fc.Call("create_sketch_on_face", new { point, name, document });
+        var r = await fc.Call("create_sketch_on_face", new { point, name, document, unit });
         return ($"Created sketch '{r.Str("sketch")}' on {r.Str("face")}.", r);
     });
 
     /// <summary>MCP tool <c>draw_shapes</c>.</summary>
     [McpServerTool(Name = "draw_shapes"), Description(
         "Draw a whole profile into a sketch in one call, dimensioned and constrained so it comes out fully defined. Coordinates are the " +
-        "sketch's own, in mm. Shapes: point {x, y}; line {x1, y1, x2, y2}; centerline (same fields; construction geometry, not part of the profile); " +
+        "sketch's own, in the length unit. Shapes: point {x, y}; line {x1, y1, x2, y2}; centerline (same fields; construction geometry, not part of the profile); " +
         "circle {x, y, radius}; rectangle {x1, y1, x2, y2} (opposite corners); arc {cx, cy, radius, start_angle, end_angle} in degrees, " +
         "counter-clockwise from the sketch's x axis. Shapes that meet at a point are joined there automatically, so draw a closed outline " +
         "as lines and arcs that start where the last one ended. If the constraints would conflict, nothing is drawn. " +
@@ -48,9 +50,10 @@ public sealed class SketchTools(FreeCadSession fc)
         [Description("The shapes: a list of objects, each with a \"type\" and its fields")] JsonElement shapes,
         [Description("Sketch name (default: the newest sketch)")] string? sketch = null,
         [Description("Dimension and constrain what is drawn (default true). Leave it on: a part built on loose sketches cannot be edited reliably.")] bool constrain = true,
+        [Description(Docs.Unit)] string? unit = null,
         [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {
-        var r = await fc.Call("draw_shapes", new { shapes, sketch, constrain, document });
+        var r = await fc.Call("draw_shapes", new { shapes, sketch, constrain, document, unit });
         return ($"Drew {r.Num("shapes_drawn")} shape(s) in '{r.Str("sketch")}'; it is {r.Str("definition")?.Replace('_', ' ')} " +
                 $"({r.Num("degrees_of_freedom")} degrees of freedom left).", r);
     });

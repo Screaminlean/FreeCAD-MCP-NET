@@ -109,6 +109,19 @@ def run(method, params):
         params = {}
     if not isinstance(params, dict):
         raise OpError("params must be an object of named values")
+    from . import units
+
+    params = dict(params)
+    unit = units.parse(params.pop("unit", None))
+    try:
+        result = _run(method, entry, units.call(method, params, unit))
+    except BaseException:
+        units.reset()
+        raise
+    return units.reply(result)
+
+
+def _run(method, entry, params):
     fn, modifies = entry
     try:
         inspect.signature(fn).bind(**params)

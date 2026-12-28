@@ -443,8 +443,20 @@ for label, kw, words in (("an unknown material", dict(material="Unobtainium"), "
                          ("an unknown body", dict(material="Steel-Generic", body="Wing"), "No body named")):
     r = call("set_material", **kw)
     check(f"set_material refuses {label}", not r["ok"] and words in r["error"]["message"], r)
+di = ok("get_document_info")
+check("get_document_info before saving", di["file"] is None and not di["saved"] and di["file_bytes"] is None and di["created"]
+      and di["last_saved"] is None and di["active"], di)
+check("get_document_info's bodies, materials and mass", di["materials"] == ["Aluminum-6061-T6"] and len(di["bodies"]) == 1
+      and di["bodies"][0]["material"] == "Aluminum-6061-T6" and abs(di["total_mass_kg"] - want) < 1e-6
+      and abs(di["bodies"][0]["volume"] - (8000 - math.pi * 90)) < 1e-3 and di["unit"] == "mm", di)
+check("get_document_info's counts", di["sketches"] == 2 and di["features"] == 2 and di["reference_planes"] == []
+      and di["undo_steps"] >= 4 and di["checkpoints"] == [], di)
+check("get_document_info in cm", abs(ok("get_document_info", unit="cm")["total_volume"] - (8000 - math.pi * 90) / 1000) < 1e-6)
 mpath = os.path.join(tempfile.gettempdir(), "fcmcpnet_material_test.FCStd")
 ok("save_document", path=mpath)
+di = ok("get_document_info")
+check("get_document_info after saving", di["saved"] and os.path.samefile(di["file"], mpath) and di["file_bytes"] == os.path.getsize(mpath)
+      and di["last_saved"] and not di["modified"], di)
 ok("close_document", document=mt)
 o = ok("open_document", path=mpath)
 s = ok("get_model_summary", document=o["document"])
@@ -455,6 +467,21 @@ s = ok("get_model_summary", document=o["document"])
 check("undo takes back set_material", s["bodies"][0]["material"] == "Aluminum-6061-T6", s)
 ok("close_document", document=o["document"])
 os.remove(mpath)
+
+ed = ok("new_document", name="Empty Info")["document"]
+di = ok("get_document_info")
+check("get_document_info on an empty document", di["bodies"] == [] and di["total_volume"] == 0 and di["total_mass_kg"] is None
+      and di["features"] == 0 and di["document"] == "Empty Info", di)
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 10, "y2": 10}])
+ok("pad", depth=1)
+ok("create_checkpoint", name="first")
+di = ok("get_document_info")
+check("get_document_info: a body with no material, and a checkpoint", di["no_material"] == ["Body"] and di["total_mass_kg"] is None
+      and di["bodies"][0]["material"] is None and di["checkpoints"] == ["first"], di)
+r = call("get_document_info", document="Nowhere")
+check("get_document_info refuses an unknown document", not r["ok"] and "No document named" in r["error"]["message"], r)
+ok("close_document", document=ed)
 
 # --- reference planes -------------------------------------------------------------------------------------------------------
 rp = ok("new_document", name="Plane Test")["document"]
@@ -569,6 +596,44 @@ r = call("rollback_to_checkpoint", name="start")
 check("...rolling back to it is refused", not r["ok"] and "no longer reaches it" in r["error"]["message"], r)
 check("...and nothing was changed", "Block 20" in names())
 ok("close_document", document=lh)
+
+# --- units other than millimetres ------------------------------------------------------------------------------------------------
+IN = 25.4
+un = ok("new_document", name="Unit Test")["document"]
+ok("create_sketch", plane="XY", unit="inch")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 2, "y2": 1}], unit="inch")
+p = ok("pad", depth=0.5, unit="inch")
+check("a pad in inches is named in inches", p["feature"] == "Pad 0.5in" and p["unit"] == "in", p)
+check("...and its volume is in cubic inches", abs(p["volume_change"] - 1.0) < 1e-9 and abs(p["volume_after"] - 1.0) < 1e-9, p)
+sm = ok("get_model_summary")
+check("the same part in mm by default", abs(sm["total_volume"] - IN ** 3) < 1e-3 and sm["unit"] == "mm", sm)
+sm = ok("get_model_summary", unit="cm")
+bb = sm["bodies"][0]["bounding_box"]
+check("get_model_summary in cm", abs(sm["total_volume"] - 2.54 ** 3) < 1e-9 and abs(bb["size"][0] - 5.08) < 1e-9
+      and abs(sm["bodies"][0]["area"] - 7 * 2.54 ** 2) < 1e-9 and sm["unit"] == "cm", sm)
+g = ok("get_geometry", unit="inch")
+top = next(f for f in g["faces"] if f.get("normal") == [0, 0, 1])
+check("get_geometry in inches", abs(top["point"][2] - 0.5) < 1e-9 and abs(top["area"] - 2) < 1e-9, top)
+edge = next(e for e in g["edges"] if abs(e["point"][2] - 0.5) < 1e-9 and abs(e["length"] - 2) < 1e-9)
+f = ok("fillet", edges=[edge["point"]], radius=0.125, unit="inch")
+check("a fillet at a point and radius in inches", f["feature"] == "Fillet R0.125in" and f["volume_change"] < 0
+      and abs(f["volume_change"] + (1 - math.pi / 4) * 0.125 ** 2 * 2) < 1e-6, f)
+fp = ok("get_feature_parameters", feature="Pad 0.5in", unit="ft")
+check("get_feature_parameters in feet", abs(fp["depth"] - 0.5 / 12) < 1e-12, fp)
+s = ok("create_sketch_on_face", point=[1, 0.5, 0], unit="inch")
+check("a sketch on a face picked in inches", abs(s["orientation"]["origin"][2] - 0) < 1e-9 and s["unit"] == "in", s)
+ok("draw_shapes", shapes=[{"type": "circle", "x": 1, "y": -0.5, "radius": 0.1}], unit="inch")
+c = ok("pocket", through_all=True, unit="inch")
+check("a through cut from a face in inches", abs(c["volume_change"] + math.pi * 0.01 * 0.5) < 1e-6, c)
+pl = ok("create_plane", kind="offset", reference="face:0.25,0.25,0.5", distance=1, unit="inch")
+check("a plane from a face reference in inches", pl["plane"] == "Offset Plane 1in" and abs(pl["point_on_plane"][2] - 1.5) < 1e-9, pl)
+h = ok("hole", positions=[[1.5, 0.5, 0.5]], type="hole", size="0.25", depth=0.25, unit="inch")
+check("a plain hole sized and placed in inches", abs(h["diameter"] - 0.25) < 1e-9 and abs(h["depth"] - 0.25) < 1e-9, h)
+ok("undo")
+r = call("pad", depth=1, unit="furlong")
+check("an unknown unit is refused", not r["ok"] and "Unknown unit 'furlong'" in r["error"]["message"], r)
+check("a unit name people write is understood", abs(ok("get_model_summary", unit="Inches")["total_volume"] - (1 - math.pi * 0.005 - (1 - math.pi / 4) * 0.125 ** 2 * 2)) < 1e-6)
+ok("close_document", document=un)
 
 # --- sweeps and lofts ------------------------------------------------------------------------------------------------------------
 RAIL = [{"type": "line", "x1": 0, "y1": 0, "x2": 0, "y2": 50},
