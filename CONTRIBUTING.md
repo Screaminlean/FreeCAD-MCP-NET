@@ -48,3 +48,7 @@ Before you open a pull request:
 - Run them on every platform you can. Say in the pull request which platforms and FreeCAD versions you tested on.
 
 Do not submit machine-specific paths, CAD files from real projects, tokens, or personal information.
+
+## Licence
+
+By contributing, you agree that your contribution is licensed under the [Mozilla Public License 2.0](LICENSE), like the rest of the project.

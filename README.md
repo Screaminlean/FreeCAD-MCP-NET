@@ -1,7 +1,7 @@
 # FreeCAD-MCP-NET
 
 [![Build](https://github.com/Screaminlean/FreeCAD-MCP-NET/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/Screaminlean/FreeCAD-MCP-NET/actions/workflows/build.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![License: MPL 2.0](https://img.shields.io/badge/license-MPL%202.0-brightgreen)](LICENSE)
 ![.NET 11](https://img.shields.io/badge/.NET-11-512BD4)
 ![Platforms: Windows, Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-0078D6)
 ![FreeCAD 1.0+](https://img.shields.io/badge/FreeCAD-1.0%2B-CB333B)
@@ -236,4 +236,6 @@ Thanks to [neka-nat/freecad-mcp](https://github.com/neka-nat/freecad-mcp), whose
 
 ## License
 
-This project is licensed under the MIT License. FreeCAD is free software licensed under the LGPL; this project is independent and is not affiliated with or endorsed by the FreeCAD project.
+Copyright (c) 2026 Screaminlean.
+
+This project is licensed under the [Mozilla Public License 2.0](LICENSE). You may use it in any project, commercial or not, and combine it with code under other licences; if you distribute a changed version of this project's files, you must make those changes available under the MPL as well, so improvements come back to the community. FreeCAD is free software licensed under the LGPL; this project is independent and is not affiliated with or endorsed by the FreeCAD project.
