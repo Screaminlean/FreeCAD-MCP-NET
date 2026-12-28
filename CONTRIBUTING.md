@@ -36,7 +36,7 @@ The server talks MCP over standard input and output. Never write ordinary output
    - Replies give the volume before and after, so a feature that changed nothing shows.
 4. Before you rely on a FreeCAD property, check it exists in the FreeCAD version you are targeting: property names and enumerations change between releases (26.x replaced `Midplane` with `SideType`, for example).
 5. Add tests to `tests/addon/test_addon.py` and `tests/server/test_server.py`, and add the tool's name to the lists in `tests/server/check_tools.py` and `tests/server/test_server.py`.
-6. Update `README.md`: the Tools table and its count, the roadmap, and the layout if you added a file.
+6. Update `README.md`: the Tools table and its count, and the roadmap.
 
 ## Validation
 

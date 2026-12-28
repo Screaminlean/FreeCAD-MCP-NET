@@ -76,39 +76,6 @@ Use the published exe rather than `dotnet run`, which can print build output ont
 
 Options: `--port PORT` (or `FREECAD_MCP_NET_PORT`) if you changed the add-on's port, and `--token TOKEN` (or `FREECAD_MCP_NET_TOKEN`) if you set a token in FreeCAD.
 
-## Layout
-
-```
-FreeCAD-MCP-NET/                 the MCP server
-  Program.cs                     options, host and stdio MCP transport, WithToolsFromAssembly()
-  Services/
-    FreeCadSession.cs            the connection to the add-on: JSON over HTTP, token, protocol check
-    Reply.cs                     "[SUCCESS] ..." replies; failures become MCP errors
-  Tools/
-    DocumentTools.cs             connect, new/open/save/close, list, set active
-    SketchTools.cs               create_sketch, create_sketch_on_face, draw_shapes, check_sketches
-    FeatureTools.cs              extrude, cut, revolve, fillet, chamfer, list, rename, undo
-    HoleTools.cs                 hole_wizard
-    PatternTools.cs              linear_pattern, circular_pattern, mirror_features
-    MaterialTools.cs             list_materials, set_material
-    PlaneTools.cs                create_plane
-    EditTools.cs                 get_feature_parameters, edit_extrude, edit_fillet_edges, suppress_features
-    InspectionTools.cs           get_geometry, get_model_summary, get_view, export_model
-    PdfTools.cs                  read_pdf
-  Prompts/ModelingPrompt.cs      the modeling_strategy prompt and the server instructions
-addon/FreeCAD-MCP-NET/           the FreeCAD add-on (copy into FreeCAD's Mod folder)
-  InitGui.py                     the MCP (.NET) workbench: start, stop, auto-start
-  freecad_mcp_net/
-    server.py                    HTTP server on 127.0.0.1: token, origin and host checks
-    dispatch.py                  runs each request on FreeCAD's GUI thread
-    registry.py                  the operations, and the undo transaction around each change
-    documents.py, sketches.py, features.py, holes.py, patterns.py, materials.py, planes.py, edits.py, inspection.py   the operations
-    naming.py                    feature and sketch names
-tests/
-  addon/                         sandbox FreeCAD launcher and the add-on's end-to-end test
-  server/                        the server's end-to-end test over MCP
-```
-
 ## Roadmap
 
 Ticked items are implemented and tested; the rest are planned, roughly in the order they will come. Most follow what [Solidworks-MCP-NET](https://github.com/Screaminlean/Solidworks-MCP-NET) already does.
