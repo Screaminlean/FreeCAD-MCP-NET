@@ -91,6 +91,7 @@ FreeCAD-MCP-NET/                 the MCP server
     HoleTools.cs                 hole_wizard
     PatternTools.cs              linear_pattern, circular_pattern, mirror_features
     MaterialTools.cs             list_materials, set_material
+    PlaneTools.cs                create_plane
     EditTools.cs                 get_feature_parameters, edit_extrude, edit_fillet_edges, suppress_features
     InspectionTools.cs           get_geometry, get_model_summary, get_view, export_model
     PdfTools.cs                  read_pdf
@@ -101,7 +102,7 @@ addon/FreeCAD-MCP-NET/           the FreeCAD add-on (copy into FreeCAD's Mod fol
     server.py                    HTTP server on 127.0.0.1: token, origin and host checks
     dispatch.py                  runs each request on FreeCAD's GUI thread
     registry.py                  the operations, and the undo transaction around each change
-    documents.py, sketches.py, features.py, holes.py, patterns.py, materials.py, edits.py, inspection.py   the operations
+    documents.py, sketches.py, features.py, holes.py, patterns.py, materials.py, planes.py, edits.py, inspection.py   the operations
     naming.py                    feature and sketch names
 tests/
   addon/                         sandbox FreeCAD launcher and the add-on's end-to-end test
@@ -126,7 +127,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Check how well defined every sketch is (`check_sketches`).
 - [ ] More shapes: polygons, slots, rounded rectangles and splines.
 - [ ] Edit an existing sketch, and list and change its dimensions (`edit_sketch`, `list_dimensions`, `set_dimensions`).
-- [ ] Reference planes, offset and angled (`create_plane`).
+- [x] Reference planes, attached to what they are built from: offset, angled about an edge, midway between two planes or faces, through three corners, normal to an edge at a corner, or parallel through a corner. Sketch on them by name, and mirror across them (`create_plane`).
 - [ ] 3D sketches and helixes, for sweeps along bent paths, springs and coils.
 
 ### Features and model inspection
@@ -168,7 +169,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Windows and Linux: built on every push, and tested end to end against FreeCAD 26.3 on both.
 - [ ] macOS: builds, but requires testing on a Mac (and signing, so macOS lets a downloaded server run).
 
-## Tools (34)
+## Tools (35)
 
 | Tool | What it does |
 | --- | --- |
@@ -176,7 +177,8 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 | `create_new_part` | New part document (`name`) |
 | `open_document` / `save_document` / `close_document` | Open a `.FCStd`; save in place or to `path`; close (`save`) |
 | `list_open_documents` / `set_active_document` | Open documents, and which one tools work on |
-| `create_sketch` | Sketch on `XY` (Top), `XZ` (Front) or `YZ` (Right) (`name?`) |
+| `create_sketch` | Sketch on `XY` (Top), `XZ` (Front), `YZ` (Right) or a reference plane by name (`name?`) |
+| `create_plane` | Reference plane by `method`: `offset`, `angle`, `mid`, `three_points`, `normal_to_edge`, `parallel_through_point`, from `reference`, `edge`, `points`, `second` (`flip`, `name?`) |
 | `create_sketch_on_face` | Sketch on the flat face at `point` (`name?`) |
 | `draw_shapes` | Points, lines, centerlines, circles, rectangles and arcs, fully defined (`sketch?`, `constrain`) |
 | `check_sketches` | Definition of every sketch |
@@ -186,7 +188,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 | `hole_wizard` | `positions` on one flat face, `type` (hole, clearance, counterbore, countersink, tapped), `size` (`M6`, `M6x0.75`, `1/4`, `6.5`), `depth` or `through_all`, `standard`, `fit`, size overrides (`name?`) |
 | `linear_pattern` | Copy `features` along `direction` (`count`, `spacing`, `reverse`), and along `direction2` for a grid (`name?`) |
 | `circular_pattern` | Copy `features` around `axis`: `count` over `angle` (default 360), `reverse` (`name?`) |
-| `mirror_features` | Mirror `features` across `plane`: `Top`, `Front`, `Right`, a datum plane or `face:x,y,z` (`name?`) |
+| `mirror_features` | Mirror `features` across `plane`: `Top`, `Front`, `Right`, a reference plane or `face:x,y,z` (`name?`) |
 | `list_materials` | Materials with a density: name, class, density, library (`filter`, `limit`, `library`) |
 | `set_material` | Set a material on every body, or on `body`; replies with the mass |
 | `fillet_edges` / `chamfer_edges` | `edges` as points, `radius` / `distance` (`name?`) |
