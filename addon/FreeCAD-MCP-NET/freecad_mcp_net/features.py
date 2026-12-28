@@ -8,7 +8,7 @@ import FreeCAD as App
 import Part
 
 from . import documents, model, naming
-from .registry import OpError, op
+from .registry import OpError, op, step_label
 
 
 def symmetric(feat):
@@ -257,7 +257,7 @@ def undo(document=None):
     doc = documents.find(document)
     if not doc.UndoCount:
         raise OpError("Nothing to undo.")
-    step = doc.UndoNames[0] if doc.UndoNames else None
+    step = step_label(doc.UndoNames[0]) if doc.UndoNames else None
     doc.undo()
     doc.recompute()
     return {"undone": step, "volume": round(model.volume(doc), 3)}

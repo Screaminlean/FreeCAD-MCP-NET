@@ -15,6 +15,7 @@ EXPECTED = {
             "get_feature_parameters", "edit_extrude", "edit_fillet_edges", "suppress_features", "revolve_sketch", "hole_wizard",
             "linear_pattern", "circular_pattern", "mirror_features",
             "list_materials", "set_material", "create_plane",
+            "create_checkpoint", "list_checkpoints", "rollback_to_checkpoint", "delete_checkpoint",
 }
 
 proc = subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,

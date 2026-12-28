@@ -110,7 +110,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Standard holes at points on a flat face: drilled, clearance (close, normal or loose fit), counterbored, countersunk and tapped, ISO metric (coarse or fine pitch) or ANSI Inch, blind or through all, each set in one feature with a fully defined placement sketch (`hole_wizard`).
 - [x] Edit existing features: an extrude's or cut's end condition, depth and direction, a fillet's or chamfer's edges and size, and read any feature's settings (`edit_extrude`, `edit_fillet_edges`, `get_feature_parameters`). A feature that still has its default name is renamed to match (`Pad 10mm` → `Pad 25mm`); a name you gave it is kept.
 - [x] Suppress and unsuppress features, also suppressing what is built on their geometry so nothing is left in error (`suppress_features`).
-- [ ] Checkpoints: mark the part and roll back to the mark (`create_checkpoint`, `rollback_to_checkpoint`).
+- [x] Checkpoints: mark the part and roll back to the mark, exactly, through FreeCAD's undo history. A checkpoint that has been undone past or has dropped off the history (20 steps unless raised in FreeCAD's preferences) is refused before anything changes (`create_checkpoint`, `list_checkpoints`, `rollback_to_checkpoint`, `delete_checkpoint`).
 - [x] Materials from FreeCAD's library (those with a density), searched by name or class and set on the part's bodies, with each body's material and mass in the summary (`list_materials`, `set_material`, `get_model_summary`).
 
 ### Assemblies and sheet metal
@@ -136,7 +136,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Windows and Linux: built on every push, and tested end to end against FreeCAD 26.3 on both.
 - [ ] macOS: builds, but requires testing on a Mac (and signing, so macOS lets a downloaded server run).
 
-## Tools (35)
+## Tools (39)
 
 | Tool | What it does |
 | --- | --- |
@@ -160,6 +160,8 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 | `set_material` | Set a material on every body, or on `body`; replies with the mass |
 | `fillet_edges` / `chamfer_edges` | `edges` as points, `radius` / `distance` (`name?`) |
 | `list_features` / `rename_feature` / `undo` | Feature tree (with suppressed state); rename; undo the last change |
+| `create_checkpoint` / `list_checkpoints` | Mark the document under `name`; list marks with the steps since each and whether they can be reached |
+| `rollback_to_checkpoint` / `delete_checkpoint` | Undo back to a mark (`name`); forget a mark |
 | `get_feature_parameters` | A feature's settings: end condition, depth, reverse, face; radius / distance and edges; a hole's size and positions; a pattern's seeds, counts, spacing and references |
 | `edit_extrude` | `end_condition` (`blind`, `mid_plane`, `through_all`, `up_to_next`, `up_to_surface`), `depth`, `up_to_face`, `reverse` |
 | `edit_fillet_edges` | `add` / `remove` edges by point, `radius` / `distance` |
@@ -175,6 +177,7 @@ All lengths are millimetres and all angles degrees. Replies are `[SUCCESS] messa
 ## Implementation notes
 
 - **One request, one undo step.** The add-on runs every change on FreeCAD's GUI thread inside a document transaction. It recomputes afterwards, and if the call failed or left a feature in error it aborts the transaction, so nothing half-built stays in the model, and `undo` reverts exactly one tool call.
+- **Checkpoints.** Each change's undo step is named after its operation and numbered (`pocket #12`). A checkpoint remembers the newest step when it is made; rolling back undoes every step above it, so the part is exactly as it was, and refuses if that step has been undone or has dropped off FreeCAD's undo history. FreeCAD keeps 20 steps unless *Maximum Undo/Redo steps* is raised under Preferences > General > Document. Checkpoints last until the document is closed.
 - **Fully defined sketches.** `draw_shapes` dimensions each new point from the sketch origin and makes a point that lands on an existing one coincident instead. Rectangles are four lines held horizontal and vertical with a width and height; circles get a diameter; arcs a sweep angle, or, when both ends are joined to other shapes, one coordinate of their centre (a radius would be degenerate for a half circle).
 - **Suppressing.** FreeCAD's `Suppressed` setting makes a feature pass its input through unchanged. A feature built on its geometry (a fillet on its edges, a sketch on its face) then fails, so `suppress_features` suppresses those too. A sketch cannot be suppressed: while every feature using it is suppressed it counts as inactive, not as an error, even though its face is gone, and it finds the face again when they are unsuppressed.
 - **Picking faces and edges.** Tools take a point on the face or edge (within 0.5 mm), as `get_geometry` reports them, instead of FreeCAD's `Face3`/`Edge7` names, which change when the model changes.
