@@ -79,6 +79,10 @@ def _settings(feat):
         from .holes import settings
 
         return settings(feat)
+    if feat.TypeId == "PartDesign::Plane":
+        from .planes import settings as plane_settings
+
+        return plane_settings(feat)
     if feat.TypeId in ("PartDesign::LinearPattern", "PartDesign::PolarPattern", "PartDesign::Mirrored"):
         from .patterns import settings as pattern_settings
 

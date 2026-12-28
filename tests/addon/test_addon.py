@@ -456,6 +456,64 @@ check("undo takes back set_material", s["bodies"][0]["material"] == "Aluminum-60
 ok("close_document", document=o["document"])
 os.remove(mpath)
 
+# --- reference planes -------------------------------------------------------------------------------------------------------
+rp = ok("new_document", name="Plane Test")["document"]
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 40, "y2": 20}])
+ok("pad", depth=10)
+
+
+def near(a, b, tol=1e-6):
+    return all(abs(x - y) < tol for x, y in zip(a, b))
+
+
+pl = ok("create_plane", kind="offset", reference="Top", distance=15)
+check("offset plane from Top", pl["plane"] == "Offset Plane 15mm" and near(pl["normal"], [0, 0, 1]) and abs(pl["point_on_plane"][2] - 15) < 1e-6, pl)
+sk = ok("create_sketch", plane="Offset Plane 15mm", name="High Sketch")
+check("create_sketch on a reference plane", sk["plane"] == "Offset Plane 15mm" and near(sk["orientation"]["normal"], [0, 0, 1])
+      and abs(sk["orientation"]["origin"][2] - 15) < 1e-6, sk)
+pl = ok("create_plane", kind="offset", reference="face:20,10,10", distance=5)
+check("offset from the top face goes away from the part", pl["plane"] == "Offset Plane 5mm" and abs(pl["point_on_plane"][2] - 15) < 1e-6, pl)
+pl = ok("create_plane", kind="offset", reference="face:20,10,10", distance=5, flip=True)
+check("flip puts it into the part, with a unique name", pl["plane"] == "Offset Plane 5mm (2)" and abs(pl["point_on_plane"][2] - 5) < 1e-6, pl)
+pl = ok("create_plane", kind="offset", reference="face:20,10,0", distance=5)
+check("offset from the bottom face goes down", near(pl["normal"], [0, 0, -1]) and abs(pl["point_on_plane"][2] + 5) < 1e-6, pl)
+pl = ok("create_plane", kind="mid", reference="face:0,10,5", second="face:40,10,5", name="Mid X")
+check("mid plane between the end faces", pl["plane"] == "Mid X" and abs(abs(pl["normal"][0]) - 1) < 1e-6 and abs(pl["point_on_plane"][0] - 20) < 1e-6, pl)
+pl = ok("create_plane", kind="angle", reference="face:20,10,10", edge=[20, 0, 10], angle=90)
+check("90° about the top front edge", pl["plane"] == "Angle Plane 90°" and abs(abs(pl["normal"][1]) - 1) < 1e-6
+      and abs(pl["point_on_plane"][1]) < 1e-6 and abs(pl["point_on_plane"][2] - 10) < 1e-6, pl)
+pl = ok("create_plane", kind="angle", reference="face:20,10,10", edge=[20, 0, 10], angle=45)
+check("45° about the top front edge", abs(abs(pl["normal"][1]) - math.sqrt(0.5)) < 1e-6 and abs(abs(pl["normal"][2]) - math.sqrt(0.5)) < 1e-6, pl)
+pl = ok("create_plane", kind="three_points", points=[[0, 0, 0], [40, 0, 10], [0, 20, 10]])
+n = pl["normal"]
+check("plane through three corners", abs(n[0] * 40 + n[2] * 10) < 1e-6 and abs(n[1] * 20 + n[2] * 10) < 1e-6, pl)
+pl = ok("create_plane", kind="normal_to_edge", edge=[0, 0, 5], points=[[0, 0, 10]])
+check("normal to an upright edge at its top", abs(abs(pl["normal"][2]) - 1) < 1e-6 and near(pl["point_on_plane"], [0, 0, 10]), pl)
+pl = ok("create_plane", kind="parallel_through_point", reference="Front", points=[[40, 20, 10]])
+check("parallel to Front through the back corner", abs(abs(pl["normal"][1]) - 1) < 1e-6 and abs(pl["point_on_plane"][1] - 20) < 1e-6, pl)
+fp = ok("get_feature_parameters", feature="Mid X")
+check("get_feature_parameters for a plane", fp["type"] == "Plane" and fp["map_mode"] == "MidPlane" and abs(fp["point_on_plane"][0] - 20) < 1e-6, fp)
+cut_circle((10, 10), 3, "Side Vent")
+mi = ok("mirror_features", features=["Side Vent"], plane="Mid X")
+check("mirror across a reference plane", abs(mi["volume_change"] + math.pi * 9 * 10) < 1e-3 and mi["plane"] == "plane Mid X", mi)
+before = names()
+for label, kw, words in (
+        ("an unknown method", dict(kind="tangent", reference="Top"), "Unknown method"),
+        ("a setting that does not apply", dict(kind="mid", reference="Top", second="face:20,10,10", distance=5), "does not apply"),
+        ("an edge not parallel to the reference", dict(kind="angle", reference="Top", edge=[0, 0, 5], angle=30), "parallel to the reference"),
+        ("the same corner twice", dict(kind="three_points", points=[[0, 0, 0], [0, 0, 0], [40, 0, 0]]), "three different corners"),
+        ("a corner off the edge", dict(kind="normal_to_edge", edge=[0, 0, 5], points=[[40, 20, 10]]), "not on the edge"),
+        ("a point that is not a corner", dict(kind="parallel_through_point", reference="Top", points=[[5, 5, 5]]), "No corner"),
+        ("the same plane twice", dict(kind="mid", reference="Top", second="XY"), "the same"),
+        ("an angle of 180", dict(kind="angle", reference="face:20,10,10", edge=[20, 0, 10], angle=180), "between 0 and 180")):
+    r = call("create_plane", **kw)
+    check(f"create_plane refuses {label}", not r["ok"] and words in r["error"]["message"], r)
+r = call("create_sketch", plane="Wing")
+check("create_sketch lists the reference planes for an unknown plane", not r["ok"] and "Mid X" in r["error"]["message"], r)
+check("...and the refusals left nothing behind", names() == before)
+ok("close_document", document=rp)
+
 o = ok("open_document", path=path)
 check("the saved file opens again with its names", any(x["name"] == "Vent" for x in ok("list_features", document=o["document"])["features"]))
 ok("close_document", document=o["document"])

@@ -11,10 +11,11 @@ public sealed class SketchTools(FreeCadSession fc)
 {
     /// <summary>MCP tool <c>create_sketch</c>.</summary>
     [McpServerTool(Name = "create_sketch"), Description(
-        "Create a sketch on a base plane of the part's body: XY (Top), XZ (Front) or YZ (Right). Creates the body if the part has none. " +
-        "The reply gives the sketch's orientation (origin, x_axis, y_axis, normal) in model space. Then draw into it with draw_shapes.")]
+        "Create a sketch on a base plane of the part's body, XY (Top), XZ (Front) or YZ (Right), or on a reference plane made with " +
+        "create_plane, by its name. Creates the body if the part has none. The reply gives the sketch's orientation (origin, x_axis, " +
+        "y_axis, normal) in model space. Then draw into it with draw_shapes.")]
     public Task<string> Create(
-        [Description("XY (Top), XZ (Front) or YZ (Right). Default XY.")] string plane = "XY",
+        [Description("XY (Top), XZ (Front), YZ (Right), or the name of a reference plane from create_plane. Default XY.")] string plane = "XY",
         [Description(Docs.SketchName)] string? name = null,
         [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {

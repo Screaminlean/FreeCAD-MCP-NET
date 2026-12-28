@@ -36,21 +36,32 @@ def _new_sketch(doc, b, name):
 
 @op("create_sketch", modifies=True)
 def create_sketch(plane="XY", name=None, document=None):
-    """A new sketch on a plane of the body's origin: XY (Top), XZ (Front) or YZ (Right)."""
+    """A new sketch on a plane of the body's origin, XY (Top), XZ (Front) or YZ (Right), or on a reference plane made
+    with create_plane, by its name."""
     doc = documents.find(document)
     wanted = naming.check(doc, name)
-    if not isinstance(plane, str) or plane.strip().lower().removesuffix(" plane").replace("_", "") not in _PLANES:
-        raise OpError(f"Unknown plane '{plane}'. Use XY (Top), XZ (Front) or YZ (Right).")
-    role = _PLANES[plane.strip().lower().removesuffix(" plane").replace("_", "")]
-    b = model.body(doc, create=True)
-    support = next((f for f in b.Origin.OriginFeatures if getattr(f, "Role", None) == role), None)
-    if support is None:
-        raise OpError(f"The body has no {role}.")
+    key = plane.strip().lower().removesuffix(" plane").replace("_", "") if isinstance(plane, str) else None
+    datums = [o for o in doc.Objects if o.TypeId == "PartDesign::Plane"]
+    datum = model.by_name(datums, plane.strip()) if isinstance(plane, str) and key not in _PLANES else None
+    if key not in _PLANES and datum is None:
+        planes = ", ".join(d.Label for d in datums)
+        raise OpError(f"Unknown plane '{plane}'. Use XY (Top), XZ (Front) or YZ (Right)"
+                      + (f", or a reference plane: {planes}." if planes else ", or make a reference plane with create_plane."))
+    if datum is not None:
+        b = datum.getParentGeoFeatureGroup()
+        support, shown = datum, datum.Label
+    else:
+        role = _PLANES[key]
+        b = model.body(doc, create=True)
+        support = next((f for f in b.Origin.OriginFeatures if getattr(f, "Role", None) == role), None)
+        if support is None:
+            raise OpError(f"The body has no {role}.")
+        shown = role.replace("_Plane", "")
     s = _new_sketch(doc, b, wanted)
     s.AttachmentSupport = [(support, "")]
     s.MapMode = "FlatFace"
     doc.recompute()
-    return {"sketch": s.Label, "body": b.Label, "plane": role.replace("_Plane", ""), "orientation": _orientation(s)}
+    return {"sketch": s.Label, "body": b.Label, "plane": shown, "orientation": _orientation(s)}
 
 
 @op("create_sketch_on_face", modifies=True)

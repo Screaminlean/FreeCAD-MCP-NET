@@ -64,8 +64,8 @@ expected = {"get_freecad_info", "create_new_part", "open_document", "save_docume
             "get_model_summary", "get_view", "export_model", "read_pdf",
             "get_feature_parameters", "edit_extrude", "edit_fillet_edges", "suppress_features", "revolve_sketch", "hole_wizard",
             "linear_pattern", "circular_pattern", "mirror_features",
-            "list_materials", "set_material"}
-check("all 34 tools are listed", set(names) == expected, set(names) ^ expected)
+            "list_materials", "set_material", "create_plane"}
+check("all 35 tools are listed", set(names) == expected, set(names) ^ expected)
 check("the modelling prompt is listed", any(p["name"] == "modeling_strategy" for p in rpc("prompts/list")["prompts"]))
 
 text, _ = ok("get_freecad_info")
@@ -143,6 +143,10 @@ text, _ = ok("get_model_summary")
 check("get_model_summary says when there is no material", "no material on Body" in text, text)
 text, lm = ok("list_materials", filter="Steel-Generic")
 check("list_materials over MCP", any(m["name"] == "Steel-Generic" for m in lm["materials"]) and "material(s) found" in text, text)
+text, pl = ok("create_plane", method="offset", reference="Top", distance=20, name="Cap Plane")
+check("create_plane over MCP", pl["plane"] == "Cap Plane" and 'create_sketch(plane="Cap Plane")' in text and pl["point_on_plane"][2] == 20, text)
+_, sk = ok("create_sketch", plane="Cap Plane")
+check("create_sketch on it over MCP", sk["plane"] == "Cap Plane" and sk["orientation"]["origin"][2] == 20, sk)
 text, sm = ok("set_material", material="Steel-Generic")
 text2, summ = ok("get_model_summary")
 check("set_material over MCP, and the mass in get_model_summary", sm["density_kg_m3"] == 7900 and summ["total_mass_kg"] > 0
