@@ -41,6 +41,10 @@ def default_name(feat):
         from .holes import default_name as hole_name   # holes imports this module
 
         return hole_name(feat)
+    if kind in ("LinearPattern", "PolarPattern", "Mirrored"):
+        from .patterns import default_name as pattern_name
+
+        return pattern_name(feat)
     if kind == "Fillet":
         return f"Fillet R{naming.length(feat.Radius.Value)}"
     if kind == "Chamfer":

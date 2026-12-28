@@ -79,6 +79,10 @@ def _settings(feat):
         from .holes import settings
 
         return settings(feat)
+    if feat.TypeId in ("PartDesign::LinearPattern", "PartDesign::PolarPattern", "PartDesign::Mirrored"):
+        from .patterns import settings as pattern_settings
+
+        return pattern_settings(feat)
     if feat.TypeId in ("PartDesign::Revolution", "PartDesign::Groove"):
         return _revolve_settings(feat)
     if feat.TypeId in _EXTRUDES:

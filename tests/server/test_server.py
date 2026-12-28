@@ -62,8 +62,9 @@ expected = {"get_freecad_info", "create_new_part", "open_document", "save_docume
             "set_active_document", "create_sketch", "create_sketch_on_face", "draw_shapes", "check_sketches", "extrude_sketch",
             "cut_extrude", "fillet_edges", "chamfer_edges", "list_features", "rename_feature", "undo", "get_geometry",
             "get_model_summary", "get_view", "export_model", "read_pdf",
-            "get_feature_parameters", "edit_extrude", "edit_fillet_edges", "suppress_features", "revolve_sketch", "hole_wizard"}
-check("all 29 tools are listed", set(names) == expected, set(names) ^ expected)
+            "get_feature_parameters", "edit_extrude", "edit_fillet_edges", "suppress_features", "revolve_sketch", "hole_wizard",
+            "linear_pattern", "circular_pattern", "mirror_features"}
+check("all 32 tools are listed", set(names) == expected, set(names) ^ expected)
 check("the modelling prompt is listed", any(p["name"] == "modeling_strategy" for p in rpc("prompts/list")["prompts"]))
 
 text, _ = ok("get_freecad_info")
@@ -129,6 +130,14 @@ _, g = ok("get_geometry", include_edges=False)
 top = next(f for f in g["faces"] if f["type"] == "Plane" and f["normal"] == [0, 0, 1])
 text, hw = ok("hole_wizard", positions=[top["point"]], type="tapped", size="M3", depth=6)
 check("hole_wizard over MCP", hw["feature"] == "M3 Tapped Hole" and hw["diameter"] == 2.5 and hw["volume_change"] < 0, text)
+text, cp = ok("circular_pattern", features=["M3 Tapped Hole"], axis="Z", count=3)
+check("circular_pattern over MCP", cp["feature"] == "Circular Pattern 3 over 360°" and abs(cp["volume_change"] - 2 * hw["volume_change"]) < 1e-3
+      and "120° apart" in text, text)
+plane = "Right" if abs(top["point"][0]) > 1e-6 else "Front"   # a plane the hole is not on
+text, mi = ok("mirror_features", features=["M3 Tapped Hole"], plane=plane)
+check("mirror_features over MCP", mi["feature"] == "Mirror of M3 Tapped Hole" and mi["volume_change"] < 0, text)
+err, content = tool("linear_pattern", features=["M3 Tapped Hole"], direction="X", count=2, spacing=100)
+check("a linear_pattern off the part is an MCP error", err and "changed nothing" in content[0]["text"], content)
 ok("close_document")
 proc.stdin.close()
 proc.wait(10)

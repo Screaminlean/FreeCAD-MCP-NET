@@ -89,6 +89,7 @@ FreeCAD-MCP-NET/                 the MCP server
     SketchTools.cs               create_sketch, create_sketch_on_face, draw_shapes, check_sketches
     FeatureTools.cs              extrude, cut, revolve, fillet, chamfer, list, rename, undo
     HoleTools.cs                 hole_wizard
+    PatternTools.cs              linear_pattern, circular_pattern, mirror_features
     EditTools.cs                 get_feature_parameters, edit_extrude, edit_fillet_edges, suppress_features
     InspectionTools.cs           get_geometry, get_model_summary, get_view, export_model
     PdfTools.cs                  read_pdf
@@ -99,7 +100,7 @@ addon/FreeCAD-MCP-NET/           the FreeCAD add-on (copy into FreeCAD's Mod fol
     server.py                    HTTP server on 127.0.0.1: token, origin and host checks
     dispatch.py                  runs each request on FreeCAD's GUI thread
     registry.py                  the operations, and the undo transaction around each change
-    documents.py, sketches.py, features.py, holes.py, edits.py, inspection.py   the operations
+    documents.py, sketches.py, features.py, holes.py, patterns.py, edits.py, inspection.py   the operations
     naming.py                    feature and sketch names
 tests/
   addon/                         sandbox FreeCAD launcher and the add-on's end-to-end test
@@ -135,7 +136,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] A failed call leaves the part as it was: every change runs in one undo transaction, rolled back if it fails or puts a feature in error. `undo` takes back the last change.
 - [x] Inspect the part: faces and edges with a point on each, volume, area, size, validity and sketch definition, a picture of the 3D view, and the feature list (`get_geometry`, `get_model_summary`, `get_view`, `list_features`).
 - [x] Revolve a sketch around its centerline, the sketch's own axes or the part's, adding or cutting material, a full turn or part of one, one way or both (`revolve_sketch`).
-- [ ] Linear and circular patterns, and mirror.
+- [x] Linear patterns in a line or a grid, circular patterns around an axis, edge or bore, and mirrors across a plane or flat face, of pads, pockets, holes and revolves. Copies that change nothing are an error; copies partly off the part are reported (`linear_pattern`, `circular_pattern`, `mirror_features`).
 - [ ] Sweeps and lofts.
 - [x] Standard holes at points on a flat face: drilled, clearance (close, normal or loose fit), counterbored, countersunk and tapped, ISO metric (coarse or fine pitch) or ANSI Inch, blind or through all, each set in one feature with a fully defined placement sketch (`hole_wizard`).
 - [x] Edit existing features: an extrude's or cut's end condition, depth and direction, a fillet's or chamfer's edges and size, and read any feature's settings (`edit_extrude`, `edit_fillet_edges`, `get_feature_parameters`). A feature that still has its default name is renamed to match (`Pad 10mm` → `Pad 25mm`); a name you gave it is kept.
@@ -166,7 +167,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Windows and Linux: built on every push, and tested end to end against FreeCAD 26.3 on both.
 - [ ] macOS: builds, but requires testing on a Mac (and signing, so macOS lets a downloaded server run).
 
-## Tools (29)
+## Tools (32)
 
 | Tool | What it does |
 | --- | --- |
@@ -182,9 +183,12 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 | `cut_extrude` | Pocket: `depth` or `through_all`, `both_directions`, `reverse` (`sketch?`, `name?`) |
 | `revolve_sketch` | Revolve or revolved cut (`cut`): `angle`, `axis` (centerline, `H`, `V`, `X`, `Y`, `Z`), `reverse`, `both_directions` (`sketch?`, `name?`) |
 | `hole_wizard` | `positions` on one flat face, `type` (hole, clearance, counterbore, countersink, tapped), `size` (`M6`, `M6x0.75`, `1/4`, `6.5`), `depth` or `through_all`, `standard`, `fit`, size overrides (`name?`) |
+| `linear_pattern` | Copy `features` along `direction` (`count`, `spacing`, `reverse`), and along `direction2` for a grid (`name?`) |
+| `circular_pattern` | Copy `features` around `axis`: `count` over `angle` (default 360), `reverse` (`name?`) |
+| `mirror_features` | Mirror `features` across `plane`: `Top`, `Front`, `Right`, a datum plane or `face:x,y,z` (`name?`) |
 | `fillet_edges` / `chamfer_edges` | `edges` as points, `radius` / `distance` (`name?`) |
 | `list_features` / `rename_feature` / `undo` | Feature tree (with suppressed state); rename; undo the last change |
-| `get_feature_parameters` | A feature's settings: end condition, depth, reverse, face; or radius / distance and edges |
+| `get_feature_parameters` | A feature's settings: end condition, depth, reverse, face; radius / distance and edges; a hole's size and positions; a pattern's seeds, counts, spacing and references |
 | `edit_extrude` | `end_condition` (`blind`, `mid_plane`, `through_all`, `up_to_next`, `up_to_surface`), `depth`, `up_to_face`, `reverse` |
 | `edit_fillet_edges` | `add` / `remove` edges by point, `radius` / `distance` |
 | `suppress_features` | Suppress or unsuppress by name (`suppress`) |

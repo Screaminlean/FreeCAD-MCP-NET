@@ -339,6 +339,80 @@ for label, kw, words in (
 check("...and the refusals left nothing behind", [x["name"] for x in ok("list_features")["features"]] == before)
 ok("close_document", document=hl)
 
+# --- linear and circular patterns, and mirrors ----------------------------------------------------------------------------
+pt = ok("new_document", name="Pattern Test")["document"]
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": -50, "y1": -25, "x2": 50, "y2": 25}])
+ok("pad", depth=10)
+
+
+def cut_circle(at, radius, name):
+    sk = ok("create_sketch_on_face", point=[at[0], at[1], 10])
+    x, y = sketch_xy(sk["orientation"], [at[0], at[1], 10])
+    ok("draw_shapes", shapes=[{"type": "circle", "x": x, "y": y, "radius": radius}])
+    return ok("pocket", through_all=True, name=name)
+
+
+cut_circle((-40, -15), 3, "Vent")
+cut_circle((0, 0), 5, "Bore")
+H = math.pi * 9 * 10   # one vent
+names = lambda: [x["name"] for x in ok("list_features")["features"]]   # noqa: E731
+
+lp = ok("linear_pattern", features=["Vent"], direction="X", count=3, spacing=20)
+check("linear pattern: 3 along X, 20 apart", lp["feature"] == "Linear Pattern 3 x 20mm" and lp["instances"] == 3
+      and lp["direction1"]["vector"] == [1, 0, 0] and abs(lp["volume_change"] + 2 * H) < 1e-3 and "notes" not in lp, lp)
+ok("undo")
+lp = ok("linear_pattern", features=["Vent"], direction="X", count=3, spacing=15, direction2="Y", count2=2, spacing2=15)
+check("linear pattern grid: 3 x 15 by 2 x 15", lp["feature"] == "Linear Pattern 3 x 15mm by 2 x 15mm" and lp["instances"] == 6
+      and abs(lp["volume_change"] + 5 * H) < 1e-3, lp)
+fp = ok("get_feature_parameters", feature=lp["feature"])
+check("get_feature_parameters for a grid", fp["direction1"]["spacing"] == 15 and fp["direction2"]["count"] == 2
+      and fp["direction2"]["spacing"] == 15 and fp["direction2"]["reference"] == "Y" and fp["seeds"] == ["Vent"], fp)
+ok("undo")
+before = names()
+r = call("linear_pattern", features=["Vent"], direction="X", count=3, spacing=20, reverse=True)
+check("copies off the part are an error", not r["ok"] and "changed nothing" in r["error"]["message"], r)
+check("...and leave nothing behind", names() == before)
+# a flat face's direction is its normal, whichever way FreeCAD takes it: the reply's vector must say which
+r = call("linear_pattern", features=["Vent"], direction="face:0,-25,5", count=2, spacing=15)
+if not r["ok"]:
+    r = call("linear_pattern", features=["Vent"], direction="face:0,-25,5", count=2, spacing=15, reverse=True)
+check("a face direction reports the way the copies went", r["ok"] and r["result"]["direction1"]["vector"] == [0, 1, 0]
+      and abs(r["result"]["volume_change"] + H) < 1e-3, r)
+ok("undo")
+
+cp = ok("circular_pattern", features=["Vent"], axis="face:5,0,5", count=2)
+check("circular pattern about a bore: 2 over 360°", cp["feature"] == "Circular Pattern 2 over 360°" and cp["angle_between"] == 180
+      and abs(cp["volume_change"] + H) < 1e-3, cp)
+ok("undo")
+cp = ok("circular_pattern", features=["Vent"], axis="Top", count=4)
+check("circular pattern of 4 about Top's normal: two copies miss, and a note says so", "Z axis" in cp["axis"]
+      and abs(cp["volume_change"] + H) < 1e-3 and any("less than" in n for n in cp.get("notes", [])), cp)
+fp = ok("get_feature_parameters", feature=cp["feature"])
+check("get_feature_parameters for a circular pattern", fp["count"] == 4 and fp["angle"] == 360 and fp["axis"] == "Z", fp)
+ok("undo")
+
+mi = ok("mirror_features", features=["Vent"], plane="Right")
+check("mirror across Right", mi["feature"] == "Mirror of Vent" and mi["plane"] == "the Right plane" and abs(mi["volume_change"] + H) < 1e-3, mi)
+mi = ok("mirror_features", features=["Bore", "Vent"], plane="Front", name="Upper Vent")
+check("mirror two features across Front, named: the bore maps onto itself", mi["feature"] == "Upper Vent" and mi["seeds"] == ["Vent", "Bore"]
+      and abs(mi["volume_change"] + H) < 1e-3 and "notes" in mi, mi)
+before = names()
+for label, method, kw, words in (
+        ("a mirror off the part", "mirror_features", dict(features=["Vent"], plane="face:50,0,5"), "changed nothing"),
+        ("an axis as a mirror plane", "mirror_features", dict(features=["Vent"], plane="X"), "is an axis"),
+        ("a flat face as an axis", "circular_pattern", dict(features=["Vent"], axis="face:20,0,10", count=3), "not cylindrical"),
+        ("a mirror as a seed", "linear_pattern", dict(features=["Mirror of Vent"], direction="X", count=2, spacing=5), "copy its originals instead (Vent)"),
+        ("a sketch as a seed", "linear_pattern", dict(features=["Vent Sketch"], direction="X", count=2, spacing=5), "feature built from it"),
+        ("an unknown reference", "linear_pattern", dict(features=["Vent"], direction="Diagonal", count=2, spacing=5), "unknown reference"),
+        ("a missing spacing", "linear_pattern", dict(features=["Vent"], direction="X", count=2), "spacing"),
+        ("count2 without direction2", "linear_pattern", dict(features=["Vent"], direction="X", count=2, spacing=5, count2=2), "needs direction2"),
+        ("a single instance", "circular_pattern", dict(features=["Vent"], axis="Z", count=1), "count")):
+    r = call(method, **kw)
+    check(f"patterns refuse {label}", not r["ok"] and words in r["error"]["message"], r)
+check("...and the refusals left nothing behind", names() == before)
+ok("close_document", document=pt)
+
 o = ok("open_document", path=path)
 check("the saved file opens again with its names", any(x["name"] == "Vent" for x in ok("list_features", document=o["document"])["features"]))
 ok("close_document", document=o["document"])
