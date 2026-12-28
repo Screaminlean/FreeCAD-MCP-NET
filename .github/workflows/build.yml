@@ -59,6 +59,7 @@ jobs:
         run: |
           Remove-Item publish/*.pdb -ErrorAction SilentlyContinue
           Copy-Item -Recurse addon/FreeCAD-MCP-NET publish/addon/FreeCAD-MCP-NET
+          Copy-Item LICENSE publish/LICENSE
           Get-ChildItem publish/addon -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
 
       - uses: actions/upload-artifact@v7
