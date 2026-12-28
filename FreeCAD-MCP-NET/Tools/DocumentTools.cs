@@ -68,7 +68,7 @@ public sealed class DocumentTools(FreeCadSession fc)
     });
 
     /// <summary>MCP tool <c>list_open_documents</c>.</summary>
-    [McpServerTool(Name = "list_open_documents"), Description("List the open documents, with their files and which one is active.")]
+    [McpServerTool(Name = "list_open_documents"), Description("List the open documents: each one's file, whether it is a part or an assembly, and which one is active.")]
     public Task<string> List() => Reply.Do(async () =>
     {
         var r = await fc.Call("list_documents");

@@ -35,7 +35,7 @@ The add-on limits who can reach it:
 
 The token is stored in plain text: in FreeCAD's parameters, in the token file, and wherever you pass it to the server yourself (its `--token` option, the `FREECAD_MCP_NET_TOKEN` environment variable, or your MCP client's configuration). Protect those files like any other local secret. To change the token, set a new one in `Token` (or clear it to have a new one made) and restart the add-on's server.
 
-`save_document` does not replace a different file unless it is told to overwrite. `open_document` opens only `.FCStd` files, but a FreeCAD file can hold scripted objects that run when FreeCAD opens it: open only files you trust.
+`save_document` does not replace a different file unless it is told to overwrite. `open_document` and `insert_component` open only `.FCStd` files, but a FreeCAD file can hold scripted objects that run when FreeCAD opens it: open and insert only files you trust. `create_new_assembly` does not replace a file already at its path.
 
 Only connect this server to MCP clients you trust. Review changes to your models in FreeCAD before you save, share or manufacture from them, especially in automated or agent-driven workflows. Stop the add-on's server (**MCP > Stop MCP server**) when you are not using it.
 

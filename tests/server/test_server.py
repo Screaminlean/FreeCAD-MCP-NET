@@ -67,8 +67,9 @@ expected = {"get_freecad_info", "create_new_part", "open_document", "save_docume
             "linear_pattern", "circular_pattern", "mirror_features",
             "list_materials", "set_material", "create_plane",
             "create_checkpoint", "list_checkpoints", "rollback_to_checkpoint", "delete_checkpoint",
-            "sweep", "loft", "set_units", "get_document_info", "edit_sketch", "list_dimensions", "set_dimensions", "read_dxf", "dxf_to_sketch", "export_dxf"}
-check("all 49 tools are listed", set(names) == expected, set(names) ^ expected)
+            "sweep", "loft", "set_units", "get_document_info", "edit_sketch", "list_dimensions", "set_dimensions", "read_dxf", "dxf_to_sketch", "export_dxf",
+            "create_new_assembly", "insert_component", "move_component", "list_components", "get_component_faces", "add_mate", "edit_mate", "remove_from_assembly", "check_assembly"}
+check("all 58 tools are listed", set(names) == expected, set(names) ^ expected)
 check("the modelling prompt is listed", any(p["name"] == "modeling_strategy" for p in rpc("prompts/list")["prompts"]))
 
 def no_token_server(token_text):
@@ -335,6 +336,45 @@ text, ds = ok("dxf_to_sketch", path=inch_dxf)
 _, p = ok("extrude_sketch", depth=10)
 check("an inch DXF is converted (a rectangle, 50.8 x 25.4 mm)", ds["drawn"] == {"rectangles": 1} and abs(p["volume_after"] - 50.8 * 25.4 * 10) < 1e-6, (ds, p))
 ok("close_document")
+
+# --- an assembly: a pin in a plate, fully defined ------------------------------------------------------------------------------
+for name, shapes, depth in [("MCP Plate", [{"type": "rectangle", "x1": 0, "y1": 0, "x2": 40, "y2": 40}, {"type": "circle", "x": 20, "y": 20, "radius": 4}], 10),
+                            ("MCP Pin", [{"type": "circle", "x": 0, "y": 0, "radius": 4}], 25)]:
+    ok("create_new_part", name=name)
+    ok("create_sketch", plane="XY")
+    ok("draw_shapes", shapes=shapes)
+    ok("extrude_sketch", depth=depth)
+    ok("save_document", path=os.path.join(tmp, name + ".FCStd"))
+    ok("close_document")
+text, a = ok("create_new_assembly", name="MCP Assembly", path=os.path.join(tmp, "MCP Assembly.FCStd"))
+check("create_new_assembly says where it saved", "saved to" in text and a["kind"] == "assembly", text)
+text, c = ok("insert_component", path=os.path.join(tmp, "MCP Plate.FCStd"))
+check("insert_component: the first is fixed", "fixed in place" in text and c["fixed"], text)
+text, c = ok("insert_component", path=os.path.join(tmp, "MCP Pin.FCStd"), x=2, y=2, z=1, unit="inch")
+check("insert_component in inches", c["pose"]["origin"] == [2, 2, 1] and c["unit"] == "in" and "floats" in text, c)
+_, pf = ok("get_component_faces", component="MCP Plate-1")
+_, qf = ok("get_component_faces", component="MCP Pin-1")
+hole = next(f["face"] for f in pf["faces"] if f["type"] == "cylinder")
+shaft = next(f["face"] for f in qf["faces"] if f["type"] == "cylinder")
+top = next(f["face"] for f in pf["faces"] if f["type"] == "plane" and f["normal"] == [0, 0, 1])
+end = min((f for f in qf["faces"] if f["type"] == "plane"), key=lambda f: f["point"][2])["face"]
+text, m = ok("add_mate", type="concentric", first={"component": "MCP Plate-1", "face": hole}, second={"component": "MCP Pin-1", "face": shaft}, lock_rotation=True)
+check("concentric with lock_rotation leaves only the slide", "Concentric1 (Slider joint)" in text and "1 degrees of freedom: slide along Z" in text, text)
+text, m = ok("add_mate", type="coincident", first={"component": "MCP Plate-1", "face": top}, second={"component": "MCP Pin-1", "face": end})
+check("a coincident face makes the pin fully defined", "MCP Pin-1 is fully defined" in text, text)
+err, content = tool("add_mate", type="angle", first={"component": "MCP Plate-1", "face": top}, second={"component": "MCP Pin-1", "face": end})
+check("an angle mate needs its angle", err and "needs angle" in content[0]["text"], content)
+text, ck = ok("check_assembly")
+check("check_assembly sums it up", text.startswith("[SUCCESS] 2 component(s): 2 fully defined, 0 under defined; 2 mate(s), 0 not holding; 0 interference(s)"), text)
+text, lc = ok("list_components")
+check("list_components says how each is placed", "MCP Plate-1 is fixed in place; MCP Pin-1 is fully defined" in text, text)
+err, content = tool("close_document", document="MCP Plate")
+check("close_document refuses a part the assembly uses", err and "used by the open assembly" in content[0]["text"], content)
+ok("close_document")
+_, docs = ok("list_open_documents")
+for d in (docs if isinstance(docs, list) else docs.get("documents", [])):
+    if d.get("label") in ("MCP Plate", "MCP Pin"):
+        ok("close_document", document=d["document"])
 
 shutil.rmtree(tmp, ignore_errors=True)
 proc.stdin.close()

@@ -12,7 +12,9 @@ public static class ModelingPrompt
         "FreeCAD modeling tools. Call get_prompt modeling_strategy for the full workflow. Key rules: never guess model-space " +
         "coordinates (use get_geometry points); draw the whole profile in one sketch with draw_shapes, which also dimensions and " +
         "constrains it; every sketch must report fully_defined (check_sketches) before you finish; give features meaningful names; " +
-        "verify with get_model_summary and one get_view; to rebuild from a PDF drawing use read_pdf with the absolute file path, from a DXF use read_dxf then dxf_to_sketch.";
+        "verify with get_model_summary and one get_view; to rebuild from a PDF drawing use read_pdf with the absolute file path, from a DXF use read_dxf then dxf_to_sketch; " +
+        "in an assembly (create_new_assembly with a path), place saved parts with insert_component and add_mate on faces from " +
+        "get_component_faces until each is fully_defined, then check_assembly.";
 
     /// <summary>The full workflow.</summary>
     public const string Strategy = """
@@ -56,6 +58,15 @@ public static class ModelingPrompt
         `read_dxf` shows a DXF's size, units, layers and outlines; `dxf_to_sketch` draws it into a sketch, fully defined, in one
         call (pick `layers` to leave out dimension or note layers). Then `extrude_sketch`. For laser or water-jet cutting,
         `export_dxf` writes the largest flat face, the face at a point, or a sketch, in millimetres.
+
+        ## Assemblies
+        Save each part first (`save_document` with a path), then `create_new_assembly` with a path: FreeCAD links parts only into
+        a saved assembly. `insert_component` places a part (Plate-1, Pin-1...); the first is fixed in place and the rest float. Pick
+        faces with `get_component_faces` (by number, or a point on the face) and `add_mate` them until every component reports
+        fully_defined: a pin in a hole is `concentric` with `lock_rotation` plus a `coincident` face; a block is three
+        `coincident` faces (`alignment` anti_aligned for face to face, aligned for flush side by side). Each reply says what a
+        component can still do ("slide along Z", "turn about Z"), so add the mate that stops it. A mate that does not hold with
+        the others is undone. Finish with `check_assembly`: every mate holding, no interferences unless intended.
         """;
 
     /// <summary>MCP prompt <c>modeling_strategy</c>.</summary>
