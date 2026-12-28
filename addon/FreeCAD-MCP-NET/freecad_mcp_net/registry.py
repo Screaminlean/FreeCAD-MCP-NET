@@ -23,6 +23,35 @@ class OpError(Exception):
 
 
 _OPS = {}
+_STEPS = {}   # (document Name, id) -> the number of the last undo step the add-on made in it
+_RECORDED = {}   # (document Name, id) -> the names of the add-on's steps FreeCAD recorded (a change of nothing is not)
+
+TAG = " #"   # an undo step the add-on makes is named "<operation> #<n>", n counting up in each document
+
+
+def _key(doc):
+    return doc.Name, id(doc)
+
+
+def last_step(doc):
+    """The number of the last undo step the add-on made in this document (0 for none)."""
+    return _STEPS.get(_key(doc), 0)
+
+
+def recorded_after(doc, step):
+    """The name of the first undo step the add-on recorded in this document after step number ``step``, or None."""
+    return next((n for n in _RECORDED.get(_key(doc), []) if step_number(n) > step), None)
+
+
+def step_number(name):
+    """The number in an undo step's name, or None for a step the add-on did not make (one made in FreeCAD's window)."""
+    head, sep, n = (name or "").rpartition(TAG)
+    return int(n) if sep and head and n.isdigit() else None
+
+
+def step_label(name):
+    """An undo step's name without the add-on's number: "fillet #12" -> "fillet"."""
+    return name.rpartition(TAG)[0] if step_number(name) is not None else name
 
 
 def op(name, modifies=False):
@@ -93,7 +122,8 @@ def run(method, params):
     if doc is None:
         return fn(**params)   # no document to protect: the operation reports that itself
     before = _errors(doc)
-    doc.openTransaction(method)
+    step = last_step(doc) + 1
+    doc.openTransaction(f"{method}{TAG}{step}")
     try:
         result = fn(**params)
         doc.recompute()
@@ -109,4 +139,8 @@ def run(method, params):
             pass
         raise
     doc.commitTransaction()
+    _STEPS[_key(doc)] = step
+    name = f"{method}{TAG}{step}"
+    if doc.UndoNames and doc.UndoNames[0] == name:
+        _RECORDED.setdefault(_key(doc), []).append(name)
     return result

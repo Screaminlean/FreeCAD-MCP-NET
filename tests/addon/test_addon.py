@@ -514,6 +514,62 @@ check("create_sketch lists the reference planes for an unknown plane", not r["ok
 check("...and the refusals left nothing behind", names() == before)
 ok("close_document", document=rp)
 
+# --- checkpoints ----------------------------------------------------------------------------------------------------------------
+ck = ok("new_document", name="Checkpoint Test")["document"]
+c = ok("create_checkpoint", name="empty")
+check("a checkpoint on an empty document", c["checkpoint"] == "empty" and c["features"] == 0 and c["undo_steps_in_history"] == 0, c)
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 40, "y2": 20}])
+ok("pad", depth=10)
+c = ok("create_checkpoint", name="base")
+check("a checkpoint after the pad", c["volume"] == 8000 and c["features"] == 2, c)
+cut_circle((10, 10), 3, "Hole A")
+ok("create_checkpoint", name="one hole")
+cut_circle((30, 10), 3, "Hole B")
+lc = ok("list_checkpoints")["checkpoints"]
+check("list_checkpoints: oldest first, steps since each", [x["name"] for x in lc] == ["empty", "base", "one hole"]
+      and lc[1]["steps_since"] == 6 and lc[2]["steps_since"] == 3 and all(x["reachable"] for x in lc), lc)
+rb = ok("rollback_to_checkpoint", name="Base")
+check("rollback to base undoes both holes, any case", rb["checkpoint"] == "base" and rb["steps_undone"] == 6 and rb["volume_after"] == 8000
+      and rb["matches_checkpoint"] and rb["discarded_newer_checkpoints"] == ["one hole"] and rb["undone"][0] == "pocket", rb)
+check("...and the holes are gone", names() == ["Sketch", "Pad 10mm"], names())
+rb = ok("rollback_to_checkpoint", name="base")
+check("rolling back again changes nothing", rb["steps_undone"] == 0 and rb["matches_checkpoint"], rb)
+ok("rename_feature", feature="Pad 10mm", name="Block")
+u = ok("undo")
+check("undo names the step without the add-on's number", u["undone"] == "rename_feature", u)
+check("a step undone above a checkpoint keeps it reachable", ok("list_checkpoints")["checkpoints"][1]["steps_since"] == 0)
+ok("undo")   # takes back the pad itself: below the checkpoint
+r = call("rollback_to_checkpoint", name="base")
+check("a checkpoint undone past is refused", not r["ok"] and "undone past" in r["error"]["message"] and "Nothing was changed" in r["error"]["message"], r)
+check("...and the list says it cannot be reached", not ok("list_checkpoints")["checkpoints"][1]["reachable"])
+rb = ok("rollback_to_checkpoint", name="empty")
+check("rollback to the empty document", rb["steps_undone"] == 2 and rb["features"] == 0 and rb["matches_checkpoint"], rb)
+for label, method, kw, words in (("an unknown checkpoint", "rollback_to_checkpoint", dict(name="nope"), "Saved: empty."),
+                                 ("an empty name", "create_checkpoint", dict(name=" "), "Give the checkpoint a name"),
+                                 ("deleting an unknown one", "delete_checkpoint", dict(name="nope"), "No checkpoint named")):
+    r = call(method, **kw)
+    check(f"checkpoints refuse {label}", not r["ok"] and words in r["error"]["message"], r)
+check("rolling back to empty discarded the newer base", [x["name"] for x in ok("list_checkpoints")["checkpoints"]] == ["empty"])
+check("delete_checkpoint", ok("delete_checkpoint", name="empty")["deleted"] == "empty" and ok("list_checkpoints")["checkpoints"] == [])
+ok("close_document", document=ck)
+
+lh = ok("new_document", name="Long History")["document"]
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 10, "y2": 10}])
+ok("pad", depth=10)
+ok("create_checkpoint", name="start")
+for i in range(21):   # FreeCAD keeps 20 undo steps by default
+    ok("rename_feature", feature="Pad 10mm" if i == 0 else f"Block {i - 1}", name=f"Block {i}")
+c = ok("create_checkpoint", name="late")
+check("a checkpoint with a long history notes the undo limit", any("20 undo steps" in n for n in c.get("notes", [])), c)
+lc = ok("list_checkpoints")["checkpoints"]
+check("a checkpoint past the undo limit is unreachable", not lc[0]["reachable"] and "Maximum Undo/Redo steps" in lc[0]["why_not"], lc)
+r = call("rollback_to_checkpoint", name="start")
+check("...rolling back to it is refused", not r["ok"] and "no longer reaches it" in r["error"]["message"], r)
+check("...and nothing was changed", "Block 20" in names())
+ok("close_document", document=lh)
+
 o = ok("open_document", path=path)
 check("the saved file opens again with its names", any(x["name"] == "Vent" for x in ok("list_features", document=o["document"])["features"]))
 ok("close_document", document=o["document"])
