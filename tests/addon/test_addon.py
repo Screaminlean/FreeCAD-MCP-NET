@@ -278,6 +278,67 @@ r = ok("revolve", angle=180, axis="centerline 1")
 check("revolve around centerline 1 of 2", r["axis"] == "centerline 1" and abs(r["volume_after"] - math.pi * (484 - 400) * 2 / 2) < 1e-3, r)
 ok("close_document", document=rv)
 
+# --- points in sketches, and holes ---------------------------------------------------------------------------------------
+hl = ok("new_document", name="Hole Test")["document"]
+ok("create_sketch", plane="XY")
+d = ok("draw_shapes", shapes=[{"type": "point", "x": 0, "y": 5}, {"type": "point", "x": 5, "y": 0}, {"type": "point", "x": 3, "y": 4}])
+check("points on and off the sketch axes are fully defined", d["definition"] == "fully_defined", d)
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 60, "y2": 40}])
+ok("pad", depth=10, name="Plate")
+T = 10
+
+
+def cyl(dia, h):
+    return math.pi * dia * dia / 4 * h
+
+
+h = ok("hole", positions=[[10, 10, T]], type="hole", size="6", through_all=True)
+check("plain hole: name, size and volume", h["feature"] == "Ø6mm Hole" and h["diameter"] == 6 and abs(h["volume_change"] + cyl(6, T)) < 1e-3, h)
+check("the placement sketch is fully defined", h["sketch_definition"] == "fully_defined", h)
+h = ok("hole", positions=[[20, 10, T], [30, 10, T]], type="clearance", size="M6", through_all=True, name="Mounting Holes")
+check("M6 clearance (normal fit) is 6.6 mm", h["feature"] == "Mounting Holes" and h["diameter"] == 6.6 and h["fit"] == "normal"
+      and abs(h["volume_change"] + 2 * cyl(6.6, T)) < 1e-3, h)
+check("a named hole's sketch is its Placement", h["sketch"] == "Mounting Holes Placement", h)
+fp = ok("get_feature_parameters", feature="Mounting Holes")
+check("get_feature_parameters gives a hole's positions", sorted(map(tuple, fp["positions"])) == [(20, 10, T), (30, 10, T)], fp)
+h = ok("hole", positions=[[40, 10, T]], type="counterbore", size="M5", through_all=True)
+cb = cyl(h["counterbore_diameter"], h["counterbore_depth"]) + cyl(h["diameter"], T - h["counterbore_depth"])
+check("M5 counterbore: ISO 4762 sizes and volume", h["feature"] == "M5 Counterbore" and h["counterbore_diameter"] > h["diameter"]
+      and abs(h["volume_change"] + cb) < 1e-3, h)
+h = ok("hole", positions=[[50, 10, T]], type="countersink", size="M4", through_all=True)
+D, dd, ang = h["countersink_diameter"], h["diameter"], math.radians(h["countersink_angle"])
+hc = (D - dd) / 2 / math.tan(ang / 2)
+cs = math.pi * hc / 3 * ((D / 2) ** 2 + D / 2 * dd / 2 + (dd / 2) ** 2) + cyl(dd, T - hc)
+check("M4 countersink: ISO 10642 sizes and volume", h["feature"] == "M4 Countersink" and abs(h["volume_change"] + cs) < 1e-2, (h, cs))
+h = ok("hole", positions=[[10, 30, T]], type="tapped", size="M6", depth=8)
+r_ = h["diameter"] / 2
+tip = math.pi * r_ * r_ * (r_ / math.tan(math.radians(59))) / 3   # 118° drill point
+check("M6 tapped blind: 5 mm tap drill, thread 6.4 (80% of 8)", h["feature"] == "M6 Tapped Hole" and h["diameter"] == 5
+      and h["thread_depth"] == 6.4 and h["thread_diameter"] == 6, h)
+check("tapped hole volume: drill to 8 mm plus its 118° point", abs(h["volume_change"] + cyl(5, 8) + tip) < 1e-2, (h["volume_change"], -(cyl(5, 8) + tip)))
+h = ok("hole", positions=[[30, 30, T]], type="clearance", size="1/4", standard="ANSI Inch", through_all=True)
+check("ANSI Inch clearance", h["feature"] == '1/4" Clearance Hole' and h["standard"] == "ANSI Inch" and h["fit"] == "normal"
+      and abs(h["volume_change"] + cyl(h["diameter"], T)) < 1e-3, h)
+h = ok("hole", positions=[[45, 30, T]], type="clearance", size="M3", fit="close", through_all=True)
+check("M3 close fit is 3.2 mm", h["diameter"] == 3.2 and h["fit"] == "close", h)
+
+before = [x["name"] for x in ok("list_features")["features"]]
+for label, kw, words in (
+        ("positions on two faces", dict(positions=[[52, 30, T], [0, 20, 5]], type="hole", size="5", through_all=True), "different face"),
+        ("an unknown metric size", dict(positions=[[52, 30, T]], type="clearance", size="M7.5", through_all=True), "Unknown metric size"),
+        ("threads per inch", dict(positions=[[52, 30, T]], type="tapped", size="1/4-20", standard="ANSI Inch", through_all=True), "without threads per inch"),
+        ("depth and through_all", dict(positions=[[52, 30, T]], type="hole", size="5", depth=3, through_all=True), "not both"),
+        ("no depth", dict(positions=[[52, 30, T]], type="hole", size="5"), "Give depth"),
+        ("a point off the part", dict(positions=[[52, 30, 50]], type="hole", size="5", through_all=True), "No face"),
+        ("an unknown type", dict(positions=[[52, 30, T]], type="slot", size="5", through_all=True), "Unknown hole type"),
+        ("a thread depth not less than the depth", dict(positions=[[52, 30, T]], type="tapped", size="M4", depth=5, thread_depth=5), "less than depth"),
+        ("fit on a tapped hole", dict(positions=[[52, 30, T]], type="tapped", size="M4", depth=5, fit="close"), "fit is for")):
+    r = call("hole", **kw)
+    check(f"hole refuses {label}", not r["ok"] and words in r["error"]["message"], r)
+check("...and the refusals left nothing behind", [x["name"] for x in ok("list_features")["features"]] == before)
+ok("close_document", document=hl)
+
 o = ok("open_document", path=path)
 check("the saved file opens again with its names", any(x["name"] == "Vent" for x in ok("list_features", document=o["document"])["features"]))
 ok("close_document", document=o["document"])

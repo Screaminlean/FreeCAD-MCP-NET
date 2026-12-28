@@ -75,6 +75,10 @@ def _revolve_settings(feat):
 
 
 def _settings(feat):
+    if feat.TypeId == "PartDesign::Hole":
+        from .holes import settings
+
+        return settings(feat)
     if feat.TypeId in ("PartDesign::Revolution", "PartDesign::Groove"):
         return _revolve_settings(feat)
     if feat.TypeId in _EXTRUDES:

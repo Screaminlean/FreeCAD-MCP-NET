@@ -88,6 +88,7 @@ FreeCAD-MCP-NET/                 the MCP server
     DocumentTools.cs             connect, new/open/save/close, list, set active
     SketchTools.cs               create_sketch, create_sketch_on_face, draw_shapes, check_sketches
     FeatureTools.cs              extrude, cut, revolve, fillet, chamfer, list, rename, undo
+    HoleTools.cs                 hole_wizard
     EditTools.cs                 get_feature_parameters, edit_extrude, edit_fillet_edges, suppress_features
     InspectionTools.cs           get_geometry, get_model_summary, get_view, export_model
     PdfTools.cs                  read_pdf
@@ -98,7 +99,7 @@ addon/FreeCAD-MCP-NET/           the FreeCAD add-on (copy into FreeCAD's Mod fol
     server.py                    HTTP server on 127.0.0.1: token, origin and host checks
     dispatch.py                  runs each request on FreeCAD's GUI thread
     registry.py                  the operations, and the undo transaction around each change
-    documents.py, sketches.py, features.py, edits.py, inspection.py   the operations
+    documents.py, sketches.py, features.py, holes.py, edits.py, inspection.py   the operations
     naming.py                    feature and sketch names
 tests/
   addon/                         sandbox FreeCAD launcher and the add-on's end-to-end test
@@ -119,7 +120,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 ### Sketches and constraints
 
 - [x] Create sketches on the base planes or on a flat face picked by a point, with the sketch's orientation in the reply (`create_sketch`, `create_sketch_on_face`).
-- [x] Draw lines, centerlines, circles, rectangles and arcs in one call, dimensioned and constrained so they come out fully defined, with shapes that meet joined automatically (`draw_shapes`).
+- [x] Draw points, lines, centerlines, circles, rectangles and arcs in one call, dimensioned and constrained so they come out fully defined, with shapes that meet joined automatically (`draw_shapes`).
 - [x] Check how well defined every sketch is (`check_sketches`).
 - [ ] More shapes: polygons, slots, rounded rectangles and splines.
 - [ ] Edit an existing sketch, and list and change its dimensions (`edit_sketch`, `list_dimensions`, `set_dimensions`).
@@ -136,7 +137,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Revolve a sketch around its centerline, the sketch's own axes or the part's, adding or cutting material, a full turn or part of one, one way or both (`revolve_sketch`).
 - [ ] Linear and circular patterns, and mirror.
 - [ ] Sweeps and lofts.
-- [ ] Holes: counterbored, countersunk and tapped (`hole_wizard`).
+- [x] Standard holes at points on a flat face: drilled, clearance (close, normal or loose fit), counterbored, countersunk and tapped, ISO metric (coarse or fine pitch) or ANSI Inch, blind or through all, each set in one feature with a fully defined placement sketch (`hole_wizard`).
 - [x] Edit existing features: an extrude's or cut's end condition, depth and direction, a fillet's or chamfer's edges and size, and read any feature's settings (`edit_extrude`, `edit_fillet_edges`, `get_feature_parameters`). A feature that still has its default name is renamed to match (`Pad 10mm` → `Pad 25mm`); a name you gave it is kept.
 - [x] Suppress and unsuppress features, also suppressing what is built on their geometry so nothing is left in error (`suppress_features`).
 - [ ] Checkpoints: mark the part and roll back to the mark (`create_checkpoint`, `rollback_to_checkpoint`).
@@ -165,7 +166,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Windows and Linux: built on every push, and tested end to end against FreeCAD 26.3 on both.
 - [ ] macOS: builds, but requires testing on a Mac (and signing, so macOS lets a downloaded server run).
 
-## Tools (28)
+## Tools (29)
 
 | Tool | What it does |
 | --- | --- |
@@ -175,11 +176,12 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 | `list_open_documents` / `set_active_document` | Open documents, and which one tools work on |
 | `create_sketch` | Sketch on `XY` (Top), `XZ` (Front) or `YZ` (Right) (`name?`) |
 | `create_sketch_on_face` | Sketch on the flat face at `point` (`name?`) |
-| `draw_shapes` | Lines, centerlines, circles, rectangles and arcs, fully defined (`sketch?`, `constrain`) |
+| `draw_shapes` | Points, lines, centerlines, circles, rectangles and arcs, fully defined (`sketch?`, `constrain`) |
 | `check_sketches` | Definition of every sketch |
 | `extrude_sketch` | Pad: `depth`, `both_directions`, `reverse` (`sketch?`, `name?`) |
 | `cut_extrude` | Pocket: `depth` or `through_all`, `both_directions`, `reverse` (`sketch?`, `name?`) |
 | `revolve_sketch` | Revolve or revolved cut (`cut`): `angle`, `axis` (centerline, `H`, `V`, `X`, `Y`, `Z`), `reverse`, `both_directions` (`sketch?`, `name?`) |
+| `hole_wizard` | `positions` on one flat face, `type` (hole, clearance, counterbore, countersink, tapped), `size` (`M6`, `M6x0.75`, `1/4`, `6.5`), `depth` or `through_all`, `standard`, `fit`, size overrides (`name?`) |
 | `fillet_edges` / `chamfer_edges` | `edges` as points, `radius` / `distance` (`name?`) |
 | `list_features` / `rename_feature` / `undo` | Feature tree (with suppressed state); rename; undo the last change |
 | `get_feature_parameters` | A feature's settings: end condition, depth, reverse, face; or radius / distance and edges |

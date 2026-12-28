@@ -37,6 +37,10 @@ def default_name(feat):
         return f"{kind} {naming.length(feat.Length.Value)}{' Mid-Plane' if symmetric(feat) else ''}"
     if kind in ("Revolution", "Groove"):
         return f"{'Revolve' if kind == 'Revolution' else 'Revolve Cut'} {naming.angle(feat.Angle.Value)}"
+    if kind == "Hole":
+        from .holes import default_name as hole_name   # holes imports this module
+
+        return hole_name(feat)
     if kind == "Fillet":
         return f"Fillet R{naming.length(feat.Radius.Value)}"
     if kind == "Chamfer":
@@ -59,14 +63,14 @@ _HINTS = {"Pocket": " that overlaps the part.", "Revolution": " on one side of t
           "Groove": " on one side of the axis (it may touch it), that overlaps the part."}
 
 
-def _finish(doc, feat, s, wanted, fallback, v0, what):
+def _finish(doc, feat, s, wanted, fallback, v0, what, role="Sketch"):
     doc.recompute()
     if "Invalid" in feat.State or feat.Shape.isNull():
         raise OpError(f"{what} failed: {feat.getStatusString()}. Check that the sketch is a closed profile"
                       + _HINTS.get(what, "."), "feature_error")
     notes = []
     label = naming.apply(doc, feat, wanted, fallback)
-    naming.name_sketch(doc, s, wanted, "Sketch", notes)
+    naming.name_sketch(doc, s, wanted, role, notes)
     if s is not None:
         model.hide(s)
     v1 = model.volume(doc)
