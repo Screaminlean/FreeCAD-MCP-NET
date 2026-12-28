@@ -40,7 +40,8 @@ def activate(doc):
 
 
 def info(doc):
-    return {"document": doc.Name, "label": doc.Label, "file": doc.FileName or None,
+    kind = "assembly" if any(o.TypeId == "Assembly::AssemblyObject" for o in doc.Objects) else "part"
+    return {"document": doc.Name, "label": doc.Label, "kind": kind, "file": doc.FileName or None,
             "modified": bool(getattr(doc, "Modified", False)), "active": App.ActiveDocument is doc}
 
 
@@ -130,6 +131,12 @@ def save_document(document=None, path=None, overwrite=False):
 @op("close_document")
 def close_document(document=None, save=False):
     doc = find(document)
+    from .assembly import users_of
+
+    used = users_of(doc)
+    if used:
+        raise OpError(f"{doc.Label} is used by the open assembly {', '.join(used)}: close the assembly first, or its "
+                      "components would lose their part.", "in_use")
     if save:
         if not doc.FileName:
             raise OpError(f"{doc.Label} has never been saved: save it with save_document and a path first.")

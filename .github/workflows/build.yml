@@ -28,33 +28,59 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # A change to documentation only (Markdown files, LICENSE) needs no build. The job still runs and passes, so a
+      # required Build check is reported and the pull request can be merged; only the steps below are skipped.
+      - name: Only documentation changed?
+        id: docs
+        shell: bash
+        env:
+          BEFORE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          only=false
+          if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            changed=$(git diff --name-only "$BEFORE" HEAD)
+            if [ -n "$changed" ] && ! printf '%s\n' "$changed" | grep -qvE '\.md$|(^|/)LICENSE$'; then only=true; fi
+          fi
+          echo "only=$only" >> "$GITHUB_OUTPUT"
+          if [ "$only" = true ]; then echo "Only documentation changed: skipping the build."; fi
 
       - uses: actions/setup-dotnet@v6
+        if: steps.docs.outputs.only != 'true'
         with:
           dotnet-version: '11.0.x'
 
       # FreeCAD 26.3 bundles Python 3.13, so check the add-on with the same version
       - uses: actions/setup-python@v6
+        if: steps.docs.outputs.only != 'true'
         with:
           python-version: '3.13'
 
       - name: Build (Debug)
+        if: steps.docs.outputs.only != 'true'
         run: dotnet build FreeCAD-MCP-NET/FreeCAD-MCP-NET.csproj -c Debug -warnaserror
 
       - name: Compile the add-on and test scripts
+        if: steps.docs.outputs.only != 'true'
         run: python -m compileall -q -f addon tests
 
       - name: Publish (Release)
+        if: steps.docs.outputs.only != 'true'
         run: dotnet publish FreeCAD-MCP-NET/FreeCAD-MCP-NET.csproj -c Release -r ${{ matrix.rid }} -warnaserror -o publish
 
       - name: Server lists its tools over stdio
+        if: steps.docs.outputs.only != 'true'
         run: python tests/server/check_tools.py publish/${{ matrix.exe }}
 
       - name: Add-on token handling (no FreeCAD needed)
+        if: steps.docs.outputs.only != 'true'
         run: python tests/addon/test_token.py
 
       # The add-on goes next to the server; SkiaSharp's native debug symbols (85 MB on Windows) are not needed to run it
       - name: Gather the add-on
+        if: steps.docs.outputs.only != 'true'
         shell: pwsh
         run: |
           Remove-Item publish/*.pdb -ErrorAction SilentlyContinue
@@ -63,6 +89,7 @@ jobs:
           Get-ChildItem publish/addon -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
 
       - uses: actions/upload-artifact@v7
+        if: steps.docs.outputs.only != 'true'
         with:
           name: freecad-mcp-net-${{ matrix.rid }}-${{ github.sha }}
           path: publish/

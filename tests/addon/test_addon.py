@@ -821,5 +821,129 @@ check("the saved file opens again with its names", any(x["name"] == "Vent" for x
 ok("close_document", document=o["document"])
 os.remove(path)
 
+# --- assemblies ---------------------------------------------------------------------------------------------------------------
+folder = os.path.join(tempfile.gettempdir(), "fcmcpnet_assembly_test")
+os.makedirs(folder, exist_ok=True)
+for f in os.listdir(folder):
+    os.remove(os.path.join(folder, f))
+
+
+def save_part(name, shapes, depth):
+    d = ok("new_document", name=name)["document"]
+    ok("create_sketch", plane="XY")
+    ok("draw_shapes", shapes=shapes)
+    ok("pad", depth=depth)
+    ok("save_document", path=os.path.join(folder, name + ".FCStd"))
+    ok("close_document", document=d)
+    return os.path.join(folder, name + ".FCStd")
+
+
+plate = save_part("Plate", [{"type": "rectangle", "x1": 0, "y1": 0, "x2": 40, "y2": 40}, {"type": "circle", "x": 20, "y": 20, "radius": 5}], 10)
+pin = save_part("Pin", [{"type": "circle", "x": 0, "y": 0, "radius": 5}], 30)
+block = save_part("Block", [{"type": "rectangle", "x1": 0, "y1": 0, "x2": 10, "y2": 10}], 10)
+
+a = ok("create_new_assembly", name="Unsaved Assembly")
+r = call("insert_component", path=plate)
+check("insert_component into an unsaved assembly is refused", not r["ok"] and r["error"]["code"] == "not_saved", r)
+ok("close_document", document=a["document"])
+apath = os.path.join(folder, "Test Assembly.FCStd")
+a = ok("create_new_assembly", name="Test Assembly", path=apath)
+check("create_new_assembly saves to its path", a["kind"] == "assembly" and a["saved"] and os.path.isfile(apath), a)
+r = call("create_new_assembly", name="Again", path=apath)
+check("create_new_assembly will not replace a file", not r["ok"] and r["error"]["code"] == "file_exists", r)
+r = call("pad", depth=5)
+check("part tools refuse an assembly", not r["ok"], r)
+
+c = ok("insert_component", path=plate)
+check("the first component is fixed in place", c["component"] == "Plate-1" and c["fixed"] and c["pose"]["origin"] == [0, 0, 0], c)
+c = ok("insert_component", path=pin, x=60, y=10, z=5, rotate_x=10, rotate_y=20, rotate_z=30)
+check("a later component floats where it was put", c["component"] == "Pin-1" and not c["fixed"]
+      and c["pose"]["origin"] == [60, 10, 5] and c["pose"]["rotation"] == [10, 20, 30], c)
+c = ok("insert_component", path=block, x=-30, y=5, z=3, rotate_z=10)
+check("an inserted component reports its size", c["component"] == "Block-1" and abs(c["volume"] - 1000) < 1e-6, c)
+r = call("insert_component", path=apath)
+check("an assembly cannot go into itself", not r["ok"], r)
+
+pf = ok("get_component_faces", component="Plate-1")["faces"]
+hole = next(f for f in pf if f["type"] == "cylinder")
+top = next(f for f in pf if f["type"] == "plane" and f["normal"] == [0, 0, 1])
+side = next(f for f in pf if f["type"] == "plane" and f["normal"] == [-1, 0, 0])
+front = next(f for f in pf if f["type"] == "plane" and f["normal"] == [0, -1, 0])
+check("get_component_faces: a cylinder's axis, centre and radius", hole["radius"] == 5 and hole["center"][:2] == [20, 20], hole)
+pinf = ok("get_component_faces", component="Pin-1", face_type="cylinder")
+check("get_component_faces filters by type", pinf["count"] == 1 and pinf["total"] == 3, pinf)
+
+m = ok("add_mate", type="concentric", first={"component": "Plate-1", "face": hole["face"]}, second={"component": "Pin-1", "face": pinf["faces"][0]["face"]})
+pin_state = m["placement"][1]
+check("concentric: the pin can still slide and turn", m["mate"] == "Concentric1" and pin_state["degrees_of_freedom"] == 2
+      and set(pin_state["free"]) == {"slide along Z", "turn about Z"}, m)
+pin_bottom = min((f for f in ok("get_component_faces", component="Pin-1", face_type="plane")["faces"]), key=lambda f: f["point"][2])
+m = ok("add_mate", type="coincident", first={"component": "Plate-1", "point": top["point"]}, second={"component": "Pin-1", "face": pin_bottom["face"]})
+check("coincident by a point on the face: the pin stands on the plate and can only turn", m["placement"][1]["free"] == ["turn about Z"]
+      and m["measured"]["distance"] == 0 and m["placement"][1]["pose"]["origin"][2] == 10, m)
+undone = ok("undo")
+check("undo takes back the last mate", ok("list_components")["components"][1]["degrees_of_freedom"] == 2, undone)
+m = ok("add_mate", type="coincident", first={"component": "Plate-1", "face": top["face"]}, second={"component": "Pin-1", "face": pin_bottom["face"]})
+r = call("add_mate", type="coincident", first={"component": "Plate-1", "face": hole["face"]}, second={"component": "Pin-1", "face": pin_bottom["face"]})
+check("coincident needs two flat faces", not r["ok"] and r["error"]["code"] == "wrong_faces", r)
+
+bf = ok("get_component_faces", component="Block-1", face_type="plane")["faces"]
+bface = lambda n: min(bf, key=lambda f: sum((a - b) ** 2 for a, b in zip(f["normal"], n)))["face"]
+ok("add_mate", type="coincident", first={"component": "Plate-1", "face": top["face"]}, second={"component": "Block-1", "face": bface([0, 0, -1])}, alignment="anti_aligned")
+m = ok("add_mate", type="coincident", first={"component": "Plate-1", "face": side["face"]}, second={"component": "Block-1", "face": bface([-1, 0, 0])}, alignment="aligned")
+check("coincident, aligned: flush side by side", m["measured"]["alignment"] == "aligned" and m["placement"][1]["free"] == ["slide along Y"], m)
+m = ok("add_mate", type="distance", first={"component": "Plate-1", "face": front["face"]}, second={"component": "Block-1", "face": bface([0, -1, 0])}, distance=5, alignment="aligned")
+check("distance: the block is fully defined, 5 mm out", m["placement"][1]["definition"] == "fully_defined"
+      and m["measured"]["distance"] == 5 and m["placement"][1]["pose"]["origin"] == [0, -5, 10], m)
+before = ok("list_components")["components"]
+r = call("add_mate", type="distance", first={"component": "Plate-1", "face": front["face"]}, second={"component": "Block-1", "face": bface([0, -1, 0])}, distance=8)
+check("a mate that contradicts the others is undone", not r["ok"] and r["error"]["code"] == "mate_conflict"
+      and ok("list_components")["components"] == before, r)
+
+e = ok("edit_mate", name="Distance1", distance=0.5, unit="inch")
+check("edit_mate in inches", e["distance"] == 0.5 and abs(e["old"]["distance"] - 5 / 25.4) < 1e-9
+      and abs(e["placement"][1]["pose"]["origin"][1] + 0.5) < 1e-9, e)
+r = call("edit_mate", name="Coincident1", distance=3)
+check("edit_mate refuses a distance on a coincident mate", not r["ok"], r)
+
+mv = ok("move_component", component="Block-1", x=100)
+check("mates hold a component that is moved", mv["pose"]["origin"][0] == 0 and any("moved it back" in n for n in mv["notes"]), mv)
+c = ok("insert_component", path=block, x=5, y=5, z=2)
+check("the same part again is Block-2", c["component"] == "Block-2", c)
+ck = ok("check_assembly")
+check("check_assembly: definitions, mates holding, an interference", ck["solver"] == "ok" and ck["component_count"] == 4
+      and ck["fully_defined"] == 2 and ck["under_defined"] == 2 and ck["mates_not_holding"] == 0 and len(ck["mates"]) == 5
+      and ck["interference_count"] == 1 and ck["interferences"][0]["components"] == ["Plate-1", "Block-2"]
+      and abs(ck["interferences"][0]["volume"] - 10 * 10 * 8) < 1e-3, ck)
+mv = ok("move_component", component="Block-2", x=60, y=0, z=0, fixed_in_place=True)
+check("move_component moves a free component and fixes it", mv["pose"]["origin"] == [60, 0, 0] and mv["fixed"], mv)
+check("no interference once it is moved away", ok("check_assembly")["interference_count"] == 0)
+
+r = call("close_document", document="Plate")
+check("a part an open assembly uses cannot be closed", not r["ok"] and r["error"]["code"] == "in_use", r)
+rm = ok("remove_from_assembly", names=["Pin-1", "Distance1"])
+check("remove_from_assembly: a component takes its mates with it", rm["components"] == ["Pin-1"] and rm["mates"] == ["Distance1"]
+      and sorted(rm["mates_removed_with_components"]) == ["Coincident1", "Concentric1"] and rm["components_left"] == 3, rm)
+r = call("remove_from_assembly", names=["Pin-9"])
+check("removing an unknown name removes nothing", not r["ok"] and ok("list_components")["count"] == 3, r)
+check("the block can slide again", ok("list_components")["components"][1]["free"] == ["slide along Y"])
+check("an assembly has a view", ok("get_view", view="iso")["width"] > 0)
+ok("save_document")
+ok("close_document")
+for d in ok("list_documents"):
+    if d["label"] in ("Plate", "Pin", "Block"):
+        ok("close_document", document=d["document"])
+o = ok("open_document", path=apath)
+re = ok("list_components", document=o["document"])
+check("a saved assembly opens with its components and mates", [c["name"] for c in re["components"]] == ["Plate-1", "Block-1", "Block-2"]
+      and re["components"][1]["free"] == ["slide along Y"] and o["kind"] == "assembly", re)
+ok("close_document", document=o["document"])
+for d in ok("list_documents"):
+    if d["label"] in ("Plate", "Pin", "Block"):
+        ok("close_document", document=d["document"])
+for f in os.listdir(folder):
+    os.remove(os.path.join(folder, f))
+os.rmdir(folder)
+
 print(f"\n{'All checks passed' if not failures else f'{len(failures)} failed: ' + ', '.join(failures)}")
 sys.exit(1 if failures else 0)

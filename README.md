@@ -6,7 +6,7 @@
 ![Platforms: Windows, Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-0078D6)
 ![FreeCAD 1.0+](https://img.shields.io/badge/FreeCAD-1.0%2B-CB333B)
 
-A C#/.NET MCP server for controlling FreeCAD: create, inspect and change parts, build fully defined sketches and named features, change their sizes by name, and read PDF and DXF drawings and export DXF and STEP. It is the FreeCAD counterpart of [Solidworks-MCP-NET](https://github.com/Screaminlean/Solidworks-MCP-NET), with the same tool names, the same workflow and the same naming of features.
+A C#/.NET MCP server for controlling FreeCAD: create, inspect and change parts, build fully defined sketches and named features, change their sizes by name, put saved parts together in assemblies, and read PDF and DXF drawings and export DXF and STEP. It is the FreeCAD counterpart of [Solidworks-MCP-NET](https://github.com/Screaminlean/Solidworks-MCP-NET), with the same tool names, the same workflow and the same naming of features.
 
 It has two halves:
 
@@ -118,7 +118,8 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 
 ### Assemblies and sheet metal
 
-- [ ] Assemblies: insert saved parts, mate them by faces, and check for interference.
+- [x] Assemblies, in FreeCAD's own Assembly workbench: insert saved parts, move and fix them, list their faces, mate them by faces (coincident, concentric, tangent, distance, parallel, perpendicular, angle), change a mate's distance or angle, and check the whole assembly: how each part is placed, with the motions it still has, whether every mate holds, interferences, volume and mass (`create_new_assembly`, `insert_component`, `move_component`, `list_components`, `get_component_faces`, `add_mate`, `edit_mate`, `remove_from_assembly`, `check_assembly`).
+- [ ] Subassemblies, and mates to reference planes and edges.
 - [ ] Sheet metal: base and edge flanges, hems, tabs, bends and flat patterns.
 
 ### Drawing import and export
@@ -140,7 +141,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Windows and Linux: built on every push, and tested end to end against FreeCAD 26.3 on both.
 - [ ] macOS: builds, but requires testing on a Mac (and signing, so macOS lets a downloaded server run).
 
-## Tools (49)
+## Tools (58)
 
 | Tool | What it does |
 | --- | --- |
@@ -185,6 +186,15 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 | `read_dxf` | A DXF's size, units, layers, contours and entities (`max_entities`); needs no FreeCAD |
 | `dxf_to_sketch` | Draw a DXF's outlines into a sketch, fully defined (`sketch?`, `origin`, `layers`) |
 | `export_dxf` | The largest flat face, the face at `point`, or a `sketch`, to a DXF in mm, read back (`overwrite`) |
+| `create_new_assembly` | New assembly (`name`), saved to `path` so parts can be linked in |
+| `insert_component` | A saved part at `x`, `y`, `z`, turned `rotate_x`, `rotate_y`, `rotate_z` (`fixed_in_place`) |
+| `move_component` | Move, turn, fix or free a component; mates win |
+| `list_components` | Components: part, file, fixed, definition with the motions still free, pose |
+| `get_component_faces` | A component's faces, numbered, with a point, normal, or axis and radius (`face_type`) |
+| `add_mate` | `type` between a face of each component (`first`, `second`: `face` or `point`), `distance`, `angle`, `flip`, `alignment`, `lock_rotation` |
+| `edit_mate` | A distance or angle mate's new value |
+| `remove_from_assembly` | Components (with their mates) and mates, by name |
+| `check_assembly` | Solver, definitions, mates holding, interferences, volume, mass, size (`interference`) |
 
 Lengths are millimetres unless `set_units` or a tool's own `unit` says otherwise, and angles are always degrees. Replies are `[SUCCESS] message` followed by the details as JSON; a failure is an MCP error (`isError: true`) with FreeCAD's own wording.
 
@@ -196,6 +206,7 @@ Lengths are millimetres unless `set_units` or a tool's own `unit` says otherwise
 - **Fully defined sketches.** `draw_shapes` dimensions each new point from the sketch origin and makes a point that lands on an existing one coincident instead. Rectangles are four lines held horizontal and vertical with a width and height; circles get a diameter; arcs a sweep angle, or, when both ends are joined to other shapes, one coordinate of their centre (a radius would be degenerate for a half circle). Points within 0.00001 mm count as the same point, so arc ends computed from angles still join.
 - **Suppressing.** FreeCAD's `Suppressed` setting makes a feature pass its input through unchanged. A feature built on its geometry (a fillet on its edges, a sketch on its face) then fails, so `suppress_features` suppresses those too. A sketch cannot be suppressed: while every feature using it is suppressed it counts as inactive, not as an error, even though its face is gone, and it finds the face again when they are unsuppressed.
 - **DXF.** `read_dxf` and `dxf_to_sketch` read the file in the server, so they need no FreeCAD. `dxf_to_sketch` sends the whole drawing to `draw_shapes` in one call, so it is one undo step. `export_dxf` writes the file in the add-on, as R12 ASCII DXF in millimetres, without FreeCAD's own DXF exporter, which can show dialogs.
+- **Assemblies.** An assembly is FreeCAD's own (the Assembly workbench, FreeCAD 1.0 and newer), so it opens and works in FreeCAD as usual. A component is a link to the body of a saved part, so the assembly must be saved first; closing a part an open assembly uses is refused. Mates are FreeCAD joints: coincident, distance and tangent are Distance joints, concentric is a Cylindrical joint (a Slider with `lock_rotation`), and parallel, perpendicular and angle are the joints of those names. FreeCAD's solver quietly drops a joint it finds redundant, and counts one that contradicts the others as redundant too, so after solving every mate is measured on the faces themselves; a mate that does not hold is undone. FreeCAD does not report a component's degrees of freedom, so they are measured: the component is nudged along and about each axis and the assembly solved, and the motions its mates do not take back are reported ("turn about Z"); every placement is put back exactly.
 - **Picking faces and edges.** Tools take a point on the face or edge (within 0.5 mm), as `get_geometry` reports them, instead of FreeCAD's `Face3`/`Edge7` names, which change when the model changes.
 - **Names.** A name is the object's Label in FreeCAD. Lookups match a Label before an internal name, because FreeCAD may give a new sketch the Label `Sketch` while another sketch's internal name is `Sketch`.
 - **Memory.** Measured with `tests/addon/memory_soak.py` on FreeCAD 26.3: FreeCAD with a window keeps a little memory from every document it has shown, even after closing it. That is about 0.4 MB for an empty document, and about 1 MB for a modelled one on Windows (0.3 MB on Linux). FreeCAD without a window keeps almost none, so this is FreeCAD's own, not the add-on's, and only restarting FreeCAD gives it back. Threads and handles do not grow. That is about 1 GB per thousand documents, harmless in a normal session; `get_freecad_info` and `get_document_info` report FreeCAD's memory and warn you to save and restart once it is more than half of the computer's.
