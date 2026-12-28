@@ -1,0 +1,115 @@
+"""End-to-end test of the FreeCAD-MCP-NET server over MCP (stdio), against the sandbox FreeCAD from
+tests/addon/start_sandbox.py (port 9891, its token).
+
+Usage: python test_server.py PATH-TO-FreeCAD-MCP-NET.exe
+Lists the tools, then builds a part with them as Claude would. Exits 0 when every check passes.
+"""
+import base64
+import json
+import math
+import os
+import subprocess
+import sys
+import tempfile
+
+exe = sys.argv[1]
+failures = []
+proc = subprocess.Popen([exe, "--port", "9891", "--token", "sandbox-test-token"], stdin=subprocess.PIPE,
+                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
+next_id = 0
+
+
+def rpc(method, params=None):
+    global next_id
+    next_id += 1
+    proc.stdin.write(json.dumps({"jsonrpc": "2.0", "id": next_id, "method": method, "params": params or {}}) + "\n")
+    proc.stdin.flush()
+    while True:
+        msg = json.loads(proc.stdout.readline())
+        if msg.get("id") == next_id:
+            if "error" in msg:
+                raise AssertionError(f"{method}: {msg['error']}")
+            return msg["result"]
+
+
+def tool(_tool, **args):
+    r = rpc("tools/call", {"name": _tool, "arguments": args})
+    return r.get("isError", False), r["content"]
+
+
+def ok(_tool, **args):
+    err, content = tool(_tool, **args)
+    text = content[0]["text"]
+    if err:
+        raise AssertionError(f"{_tool} failed: {text}")
+    details = json.loads(text.split("\nDetails: ", 1)[1]) if "\nDetails: " in text else None
+    return text, details
+
+
+def check(label, cond, detail=""):
+    print(("PASS " if cond else "FAIL ") + label + (f"  [{detail}]" if not cond and detail else ""))
+    if not cond:
+        failures.append(label)
+
+
+init = rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}})
+proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
+proc.stdin.flush()
+check("server sends its instructions", "draw_shapes" in init.get("instructions", ""))
+names = sorted(t["name"] for t in rpc("tools/list")["tools"])
+print("tools:", ", ".join(names))
+expected = {"get_freecad_info", "create_new_part", "open_document", "save_document", "close_document", "list_open_documents",
+            "set_active_document", "create_sketch", "create_sketch_on_face", "draw_shapes", "check_sketches", "extrude_sketch",
+            "cut_extrude", "fillet_edges", "chamfer_edges", "list_features", "rename_feature", "undo", "get_geometry",
+            "get_model_summary", "get_view", "export_model", "read_pdf"}
+check("all 23 tools are listed", set(names) == expected, set(names) ^ expected)
+check("the modelling prompt is listed", any(p["name"] == "modeling_strategy" for p in rpc("prompts/list")["prompts"]))
+
+text, _ = ok("get_freecad_info")
+check("connects to FreeCAD", text.startswith("[SUCCESS] Connected to FreeCAD 26.3"), text)
+ok("create_new_part", name="Bracket")
+_, sk = ok("create_sketch", plane="XY", name="Base Profile")
+_, d = ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 60, "y2": 30}])
+check("draw_shapes: fully defined", d["definition"] == "fully_defined", d)
+text, p = ok("extrude_sketch", depth=8, name="Plate")
+check("extrude_sketch takes the name and reports volume", p["feature"] == "Plate" and abs(p["volume_after"] - 14400) < 1e-6, p)
+check("an explicitly named sketch keeps its name", p["sketch"] == "Base Profile", p)
+_, sk = ok("create_sketch_on_face", point=[30, 15, 8])
+o, xa, ya = sk["orientation"]["origin"], sk["orientation"]["x_axis"], sk["orientation"]["y_axis"]
+def to_sketch(w):
+    v = [w[i] - o[i] for i in range(3)]
+    return sum(v[i] * xa[i] for i in range(3)), sum(v[i] * ya[i] for i in range(3))
+holes = []
+for wx, wy in ((10, 15), (50, 15)):
+    x, y = to_sketch([wx, wy, 8])
+    holes.append({"type": "circle", "x": x, "y": y, "radius": 2.5})
+ok("draw_shapes", shapes=holes)
+text, c = ok("cut_extrude", through_all=True, name="Mounting Holes")
+check("cut_extrude names the feature and its sketch", c["feature"] == "Mounting Holes" and c["sketch"] == "Mounting Holes Sketch", c)
+check("cut removed two holes", abs(c["volume_change"] + 2 * math.pi * 2.5 ** 2 * 8) < 1e-3, c)
+err, content = tool("cut_extrude", depth=5)
+check("a cut with no unused sketch is an MCP error", err and "No unused sketch" in content[0]["text"], content)
+_, g = ok("get_geometry", include_faces=False)
+top = [e["point"] for e in g["edges"] if e["type"] == "Line" and e["start"][2] == 8 and e["end"][2] == 8 and e["length"] == 60]
+text, f = ok("fillet_edges", edges=top, radius=1)
+check("fillet_edges on the two long top edges", f["feature"] == "Fillet R1mm" and f["edges"] == 2, f)
+_, s = ok("check_sketches")
+check("check_sketches: all fully defined", s["not_fully_defined"] == [], s)
+text, summ = ok("get_model_summary")
+check("get_model_summary", "Every sketch is fully defined" in text and summ["bodies"][0]["valid"], text)
+err, content = tool("get_view", view="iso", width=400, height=300)
+img = next((c for c in content if c["type"] == "image"), None)
+check("get_view returns a PNG image", not err and img and base64.b64decode(img["data"])[:4] == b"\x89PNG", content[0])
+out = os.path.join(tempfile.gettempdir(), "fcmcpnet_server_test.step")
+if os.path.exists(out):
+    os.remove(out)
+text, e = ok("export_model", filepath=out)
+check("export_model STEP reads back one solid", e["read_back"]["solids"] == 1, e)
+os.remove(out)
+text, u = ok("undo")
+check("undo takes back the fillet", u["undone"] == "fillet", u)
+ok("close_document")
+proc.stdin.close()
+proc.wait(10)
+print(f"\n{'All checks passed' if not failures else f'{len(failures)} failed: ' + ', '.join(failures)}")
+sys.exit(1 if failures else 0)

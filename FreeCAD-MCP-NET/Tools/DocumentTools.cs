@@ -1,0 +1,75 @@
+using System.ComponentModel;
+using System.Text.Json;
+using FreeCAD_MCP_NET.Services;
+using ModelContextProtocol.Server;
+
+namespace FreeCAD_MCP_NET.Tools;
+
+/// <summary>Connecting to FreeCAD and working with documents.</summary>
+[McpServerToolType]
+public sealed class DocumentTools(FreeCadSession fc)
+{
+    /// <summary>MCP tool <c>get_freecad_info</c>.</summary>
+    [McpServerTool(Name = "get_freecad_info"), Description(
+        "Check the connection: FreeCAD's version, the add-on's version and the open documents. Call this first if anything fails to connect.")]
+    public Task<string> Info() => Reply.Do(async () =>
+    {
+        var r = await fc.Call("status");
+        var docs = r.Items("documents").Select(d => new { name = d.Str("label"), document = d.Str("document"), file = d.Str("file"),
+                                                         active = d.GetProperty("active").GetBoolean() }).ToList();
+        return ($"Connected to FreeCAD {r.Str("freecad_version")} (add-on {r.Str("addon_version")}, port {fc.Options.Port}). " +
+                $"{docs.Count} document(s) open.", new { freecad = r.Str("freecad_version"), addon = r.Str("addon_version"),
+                                                        gui = r.GetProperty("gui").GetBoolean(), documents = docs });
+    });
+
+    /// <summary>MCP tool <c>create_new_part</c>.</summary>
+    [McpServerTool(Name = "create_new_part"), Description("Create a new, empty part document and make it active. Sketches and features go into its body, which the first sketch creates.")]
+    public Task<string> NewPart([Description("Document name (default \"Part\")")] string name = "Part") => Reply.Do(async () =>
+    {
+        var r = await fc.Call("new_document", new { name });
+        return ($"Created part '{r.Str("label")}'.", r);
+    });
+
+    /// <summary>MCP tool <c>open_document</c>.</summary>
+    [McpServerTool(Name = "open_document"), Description("Open a FreeCAD file (.FCStd) and make it active. A file already open is just made active.")]
+    public Task<string> Open([Description("Absolute path to the .FCStd file")] string path) => Reply.Do(async () =>
+    {
+        var r = await fc.Call("open_document", new { path });
+        return (r.GetProperty("already_open").GetBoolean() ? $"'{r.Str("label")}' was already open; it is now active." : $"Opened '{r.Str("label")}'.", r);
+    });
+
+    /// <summary>MCP tool <c>save_document</c>.</summary>
+    [McpServerTool(Name = "save_document"), Description("Save the document. Give path to save it somewhere new (Save As); a document never saved needs one.")]
+    public Task<string> Save(
+        [Description("Absolute path to save to; .FCStd is added if missing. Omit to save in place.")] string? path = null,
+        [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
+    {
+        var r = await fc.Call("save_document", new { path, document });
+        return ($"Saved '{r.Str("label")}' to {r.Str("file")}.", r);
+    });
+
+    /// <summary>MCP tool <c>close_document</c>.</summary>
+    [McpServerTool(Name = "close_document"), Description("Close a document. Unsaved changes are lost unless save=true (which needs a document saved before).")]
+    public Task<string> Close([Description(Docs.Document)] string? document = null, [Description("Save first (default false)")] bool save = false) => Reply.Do(async () =>
+    {
+        var r = await fc.Call("close_document", new { document, save });
+        return ($"Closed '{r.Str("closed")}'." + (r.Str("active") is { } a ? $" '{a}' is now active." : ""), r);
+    });
+
+    /// <summary>MCP tool <c>list_open_documents</c>.</summary>
+    [McpServerTool(Name = "list_open_documents"), Description("List the open documents, with their files and which one is active.")]
+    public Task<string> List() => Reply.Do(async () =>
+    {
+        var r = await fc.Call("list_documents");
+        var n = r.ValueKind == JsonValueKind.Array ? r.GetArrayLength() : 0;
+        return ($"{n} document(s) open.", r);
+    });
+
+    /// <summary>MCP tool <c>set_active_document</c>.</summary>
+    [McpServerTool(Name = "set_active_document"), Description("Make an open document the active one; tools without a document name work on it.")]
+    public Task<string> Activate([Description("Document name")] string document) => Reply.Do(async () =>
+    {
+        var r = await fc.Call("set_active_document", new { document });
+        return ($"'{r.Str("label")}' is now active.", r);
+    });
+}

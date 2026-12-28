@@ -1,0 +1,55 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <RootNamespace>FreeCAD_MCP_NET</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- Emit XML docs; the compiler reports any public member that lacks a comment (CS1591). -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- CA1416: PDFtoImage's platform attribute list is broader than the runtimes this tool ships; PDFium covers Windows/Linux/macOS. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+
+    <!-- Variables -->
+    <!--Keep version as 3 parts: major.minor.patch, no build or revision numbers-->
+    <!--Update this version whenever the server or plugin changes-->
+    <Var-Version>1.0.0</Var-Version>
+    <Var-Title>FreeCAD-MCP-NET</Var-Title>
+
+    <!-- Basic Assembly Metadata -->
+    <Title>$(Var-Title)</Title>
+    <Product>$(Var-Title)</Product>
+    <AssemblyName>$(Var-Title)</AssemblyName>
+    <AssemblyTitle>$(Var-Title)</AssemblyTitle>
+    <!-- Plain text only (no quotes): stamped into the extension manifest and plugin.json on publish -->
+    <Description>Drive a running FreeCAD from Claude: create parts, sketch, extrude, cut, fillet, chamfer and inspect geometry.</Description>
+    <Company>Screaminlean</Company>
+    <Authors>Screaminlean</Authors>
+    <Copyright>Copyright © 2026 Screaminlean</Copyright>
+    <!-- Only embed the icon once icon.ico has been added next to this csproj -->
+    <ApplicationIcon Condition="Exists('icon.ico')">icon.ico</ApplicationIcon>
+    <NeutralLanguage>en-US</NeutralLanguage>
+    <!-- Versioning -->
+    <Version>$(Var-Version)</Version>
+    <AssemblyVersion>$(Var-Version)</AssemblyVersion>
+    <FileVersion>$(Var-Version)</FileVersion>
+    <InformationalVersion>$(Var-Version)</InformationalVersion>
+  </PropertyGroup>
+  
+  <!-- Publishing produces a self-contained single-file exe, so the target machine needs no .NET install -->
+  <PropertyGroup Condition="'$(_IsPublishing)' == 'true'">
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
+    <PackageReference Include="ModelContextProtocol" Version="2.4.1" />
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+    <PackageReference Include="PDFtoImage" Version="5.4.0" />
+  </ItemGroup>
+
+</Project>

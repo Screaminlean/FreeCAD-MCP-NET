@@ -1,0 +1,197 @@
+# FreeCAD-MCP-NET
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+![.NET 11](https://img.shields.io/badge/.NET-11-512BD4)
+![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6)
+![FreeCAD 1.0+](https://img.shields.io/badge/FreeCAD-1.0%2B-CB333B)
+
+A C#/.NET MCP server for controlling FreeCAD: create and inspect parts, build dimensioned sketches and features, and read PDF drawings. It is the FreeCAD counterpart of [Solidworks-MCP-NET](https://github.com/Screaminlean/Solidworks-MCP-NET), with the same tool names, the same workflow and the same naming of features.
+
+It has two halves:
+
+- **The server** (`FreeCAD-MCP-NET/`), which your MCP client starts. It speaks MCP over standard input/output and is not tied to Claude: any MCP client that supports stdio servers can use it.
+- **The add-on** (`addon/FreeCAD-MCP-NET/`), which runs inside FreeCAD and does the modelling. The server sends it one JSON request per tool call over HTTP on `127.0.0.1` only.
+
+**Tested against FreeCAD 26.3.0** (Windows): the add-on's own test builds a part through all 22 of its operations, and the server's test drives a sandbox FreeCAD over MCP through the whole workflow below. See [Automated tests](#automated-tests).
+
+## A note from the author
+
+**Why releases come in bursts.** I work on this project in batches, when I have a block of time I can give it. During those stretches releases come quickly, sometimes several in a few days. At other times I may have no time for it at all, and nothing will happen for a while. That doesn't mean the project is abandoned. Issues and pull requests are welcome at any time, and I'll get to them when I'm next working on it.
+
+**Why accessibility matters here.** CAD is usually driven by a mouse, a keyboard and a lot of small, precise clicks. For people with limited mobility or dexterity, repetitive strain injuries, low vision, or other disabilities, that can make FreeCAD hard or impossible to use, even when they know exactly what they want to design. Letting an assistant drive FreeCAD through MCP lets you describe a part in plain words, by typing, dictating or with a screen reader, and have it built, checked and changed for you. The replies report sizes, volumes and errors as text, and every feature gets a meaningful name in the model tree, so you can check the result without relying on the picture. If you use this server with assistive technology and something gets in your way, please open an issue: making it work well for you matters to me.
+
+## Requirements
+
+- Windows 10/11 and FreeCAD 1.0 or newer (tested on 26.3.0)
+- .NET SDK 11 (`net11.0`) to build the server
+- NuGet dependencies: `ModelContextProtocol` 2.4.1, `Microsoft.Extensions.Hosting` 11.0.0, `PdfPig` 0.1.16 and `PDFtoImage` 5.4.0
+- The add-on uses only FreeCAD's own Python and modules: nothing to install with pip
+
+## Install the add-on
+
+1. Copy `addon/FreeCAD-MCP-NET` into FreeCAD's `Mod` folder (Windows: `%APPDATA%\FreeCAD\v26-3\Mod\`; in FreeCAD, `App.getUserAppDataDir()` shows the folder above `Mod`).
+2. Restart FreeCAD and switch to the **MCP (.NET)** workbench.
+3. Choose **MCP > Start MCP server**. The report view shows `FreeCAD-MCP-NET 0.1.0 listening on 127.0.0.1:9890.`
+   Tick **MCP > Start server with FreeCAD** to have it start every time.
+
+Settings are FreeCAD parameters under `Mod/FreeCAD-MCP-NET` (Tools > Edit parameters): `Port` (default 9890), `Token` (empty: none) and `AutoStart`.
+
+## Build and register the server
+
+```powershell
+dotnet publish FreeCAD-MCP-NET/FreeCAD-MCP-NET.csproj -c Release -o publish
+```
+
+Claude Desktop (`%APPDATA%\Claude\claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "freecad": {
+      "command": "C:\\path\\to\\FreeCAD-MCP-NET\\publish\\FreeCAD-MCP-NET.exe"
+    }
+  }
+}
+```
+
+Claude Code: `claude mcp add freecad -- C:\path\to\FreeCAD-MCP-NET\publish\FreeCAD-MCP-NET.exe`
+
+Use the published exe rather than `dotnet run`, which can print build output onto the MCP channel.
+
+Options: `--port PORT` (or `FREECAD_MCP_NET_PORT`) if you changed the add-on's port, and `--token TOKEN` (or `FREECAD_MCP_NET_TOKEN`) if you set a token in FreeCAD.
+
+## Layout
+
+```
+FreeCAD-MCP-NET/                 the MCP server
+  Program.cs                     options, host and stdio MCP transport, WithToolsFromAssembly()
+  Services/
+    FreeCadSession.cs            the connection to the add-on: JSON over HTTP, token, protocol check
+    Reply.cs                     "[SUCCESS] ..." replies; failures become MCP errors
+  Tools/
+    DocumentTools.cs             connect, new/open/save/close, list, set active
+    SketchTools.cs               create_sketch, create_sketch_on_face, draw_shapes, check_sketches
+    FeatureTools.cs              extrude, cut, fillet, chamfer, list, rename, undo
+    InspectionTools.cs           get_geometry, get_model_summary, get_view, export_model
+    PdfTools.cs                  read_pdf
+  Prompts/ModelingPrompt.cs      the modeling_strategy prompt and the server instructions
+addon/FreeCAD-MCP-NET/           the FreeCAD add-on (copy into FreeCAD's Mod folder)
+  InitGui.py                     the MCP (.NET) workbench: start, stop, auto-start
+  freecad_mcp_net/
+    server.py                    HTTP server on 127.0.0.1: token, origin and host checks
+    dispatch.py                  runs each request on FreeCAD's GUI thread
+    registry.py                  the operations, and the undo transaction around each change
+    documents.py, sketches.py, features.py, inspection.py   the operations
+    naming.py                    feature and sketch names
+tests/
+  addon/                         sandbox FreeCAD launcher and the add-on's end-to-end test
+  server/                        the server's end-to-end test over MCP
+```
+
+## Roadmap
+
+Ticked items are implemented and tested; the rest are planned, roughly in the order they will come. Most follow what [Solidworks-MCP-NET](https://github.com/Screaminlean/Solidworks-MCP-NET) already does.
+
+### FreeCAD and documents
+
+- [x] Check the connection and report FreeCAD's and the add-on's versions (`get_freecad_info`).
+- [x] Create parts; open, save (and save as), and close documents; list open documents and choose the active one (`create_new_part`, `open_document`, `save_document`, `close_document`, `list_open_documents`, `set_active_document`).
+- [ ] Units other than millimetres (`set_units`, and a `unit` on every tool).
+- [ ] Get document details: file, bodies, materials (`get_document_info`).
+
+### Sketches and constraints
+
+- [x] Create sketches on the base planes or on a flat face picked by a point, with the sketch's orientation in the reply (`create_sketch`, `create_sketch_on_face`).
+- [x] Draw lines, centerlines, circles, rectangles and arcs in one call, dimensioned and constrained so they come out fully defined, with shapes that meet joined automatically (`draw_shapes`).
+- [x] Check how well defined every sketch is (`check_sketches`).
+- [ ] More shapes: polygons, slots, rounded rectangles and splines.
+- [ ] Edit an existing sketch, and list and change its dimensions (`edit_sketch`, `list_dimensions`, `set_dimensions`).
+- [ ] Reference planes, offset and angled (`create_plane`).
+- [ ] 3D sketches and helixes, for sweeps along bent paths, springs and coils.
+
+### Features and model inspection
+
+- [x] Extrude and cut sketches, to a depth, both ways or through all (`extrude_sketch`, `cut_extrude`).
+- [x] Fillet and chamfer edges picked by points from `get_geometry` (`fillet_edges`, `chamfer_edges`).
+- [x] Meaningful names: an optional `name` on every feature and sketch, a descriptive default from the feature's values (`Pad 10mm`, `Pocket Through All`, `Fillet R2mm`), and a named feature's sketch named after it (`Vent` → `Vent Sketch`). Rename later with `rename_feature`.
+- [x] A failed call leaves the part as it was: every change runs in one undo transaction, rolled back if it fails or puts a feature in error. `undo` takes back the last change.
+- [x] Inspect the part: faces and edges with a point on each, volume, area, size, validity and sketch definition, a picture of the 3D view, and the feature list (`get_geometry`, `get_model_summary`, `get_view`, `list_features`).
+- [ ] Revolve, linear and circular patterns, and mirror.
+- [ ] Sweeps and lofts.
+- [ ] Holes: counterbored, countersunk and tapped (`hole_wizard`).
+- [ ] Edit existing features: depth, end condition, fillet radius (`edit_extrude`, `edit_fillet_edges`), and suppress them.
+- [ ] Checkpoints: mark the part and roll back to the mark (`create_checkpoint`, `rollback_to_checkpoint`).
+- [ ] Materials (`list_materials`, `set_material`), with mass in the summary.
+
+### Assemblies and sheet metal
+
+- [ ] Assemblies: insert saved parts, mate them by faces, and check for interference.
+- [ ] Sheet metal: base and edge flanges, hems, tabs, bends and flat patterns.
+
+### Drawing import and export
+
+- [x] Read PDF drawings: each page's text and a rendered image, with no external renderer (`read_pdf`).
+- [x] Export the part as STEP, STL, IGES or BREP, read back to check it (`export_model`).
+- [ ] Read DXF files and turn their outlines into fully defined sketches (`read_dxf`, `dxf_to_sketch`).
+- [ ] Export flat patterns and faces as DXF.
+- [ ] Create FreeCAD TechDraw drawings from a part.
+
+### MCP guidance, packaging and project
+
+- [x] The `modeling_strategy` prompt and server instructions.
+- [ ] Package a self-contained Windows executable as a Claude Desktop extension (`.mcpb`) and a skill plugin.
+- [ ] Install the add-on from FreeCAD's Addon Manager.
+- [ ] Build and release workflows on GitHub, with the version set in one place.
+- [ ] Linux and macOS: the add-on is plain Python, but the server is only built and tested for Windows so far.
+
+## Tools (23)
+
+| Tool | What it does |
+| --- | --- |
+| `get_freecad_info` | Connection check: FreeCAD and add-on versions, open documents |
+| `create_new_part` | New part document (`name`) |
+| `open_document` / `save_document` / `close_document` | Open a `.FCStd`; save in place or to `path`; close (`save`) |
+| `list_open_documents` / `set_active_document` | Open documents, and which one tools work on |
+| `create_sketch` | Sketch on `XY` (Top), `XZ` (Front) or `YZ` (Right) (`name?`) |
+| `create_sketch_on_face` | Sketch on the flat face at `point` (`name?`) |
+| `draw_shapes` | Lines, centerlines, circles, rectangles and arcs, fully defined (`sketch?`, `constrain`) |
+| `check_sketches` | Definition of every sketch |
+| `extrude_sketch` | Pad: `depth`, `both_directions`, `reverse` (`sketch?`, `name?`) |
+| `cut_extrude` | Pocket: `depth` or `through_all`, `both_directions`, `reverse` (`sketch?`, `name?`) |
+| `fillet_edges` / `chamfer_edges` | `edges` as points, `radius` / `distance` (`name?`) |
+| `list_features` / `rename_feature` / `undo` | Feature tree; rename; undo the last change |
+| `get_geometry` | Faces and edges with a point on each |
+| `get_model_summary` | Volume, area, size, validity and sketch definition |
+| `get_view` | PNG of the 3D view: `iso`, `front`, `top`, `right`, `back`, `left`, `bottom` |
+| `export_model` | STEP, STL, IGES or BREP, read back (`overwrite`) |
+| `read_pdf` | Text and page images of a PDF drawing |
+
+All lengths are millimetres and all angles degrees. Replies are `[SUCCESS] message` followed by the details as JSON; a failure is an MCP error (`isError: true`) with FreeCAD's own wording.
+
+## Implementation notes
+
+- **One request, one undo step.** The add-on runs every change on FreeCAD's GUI thread inside a document transaction. It recomputes afterwards, and if the call failed or left a feature in error it aborts the transaction, so nothing half-built stays in the model, and `undo` reverts exactly one tool call.
+- **Fully defined sketches.** `draw_shapes` dimensions each new point from the sketch origin and makes a point that lands on an existing one coincident instead. Rectangles are four lines held horizontal and vertical with a width and height; circles get a diameter; arcs a sweep angle, or, when both ends are joined to other shapes, one coordinate of their centre (a radius would be degenerate for a half circle).
+- **Picking faces and edges.** Tools take a point on the face or edge (within 0.5 mm), as `get_geometry` reports them, instead of FreeCAD's `Face3`/`Edge7` names, which change when the model changes.
+- **Names.** A name is the object's Label in FreeCAD. Lookups match a Label before an internal name, because FreeCAD may give a new sketch the Label `Sketch` while another sketch's internal name is `Sketch`.
+- **Safety.** The add-on listens on `127.0.0.1` only, refuses requests that carry an `Origin` header (so a web page cannot drive FreeCAD) or a `Host` other than the loopback address, and can require a token. It runs no Python code sent to it: it offers only its fixed operations.
+
+## Automated tests
+
+Both tests start their own throwaway FreeCAD on port 9891 with a private profile, so your own FreeCAD session and settings are not touched. FreeCAD's bundled Python runs them:
+
+```powershell
+& "C:\Program Files\FreeCAD 26.3\bin\python.exe" tests\addon\start_sandbox.py
+& "C:\Program Files\FreeCAD 26.3\bin\python.exe" tests\addon\test_addon.py
+& "C:\Program Files\FreeCAD 26.3\bin\python.exe" tests\server\test_server.py publish\FreeCAD-MCP-NET.exe
+```
+
+Close the sandbox FreeCAD afterwards (the launcher prints its process id).
+
+## Acknowledgements
+
+Thanks to [neka-nat/freecad-mcp](https://github.com/neka-nat/freecad-mcp), whose FreeCAD MCP server gave me the idea for this project. FreeCAD-MCP-NET is a separate, independent implementation and shares no code with it.
+
+## License
+
+This project is licensed under the MIT License. FreeCAD is free software licensed under the LGPL; this project is independent and is not affiliated with or endorsed by the FreeCAD project.

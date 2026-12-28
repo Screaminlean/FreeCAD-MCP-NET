@@ -1,0 +1,166 @@
+"""Looking at the part: a summary (volume, size, sketches), its faces and edges with a point on each, and a screenshot."""
+
+import base64
+import os
+import tempfile
+
+import FreeCAD as App
+import Part
+
+from . import documents, model
+from .registry import OpError, op
+
+
+def _box(bb):
+    return {"min": [round(bb.XMin, 6) + 0.0, round(bb.YMin, 6) + 0.0, round(bb.ZMin, 6) + 0.0],
+            "max": [round(bb.XMax, 6) + 0.0, round(bb.YMax, 6) + 0.0, round(bb.ZMax, 6) + 0.0],
+            "size": [round(bb.XLength, 6) + 0.0, round(bb.YLength, 6) + 0.0, round(bb.ZLength, 6) + 0.0]}
+
+
+@op("get_model_summary")
+def get_model_summary(document=None):
+    """Each body's volume, area, size and validity, and how well defined every sketch is."""
+    doc = documents.find(document)
+    out = []
+    for b in model.bodies(doc):
+        s = model.solid(b)
+        entry = {"body": b.Label, "tip": b.Tip.Label if b.Tip else None,
+                 "features": len([o for o in b.Group if not o.TypeId.startswith("App::Origin")])}
+        if s is not None:
+            entry.update(volume=round(s.Volume, 3), area=round(s.Area, 3), solids=len(s.Solids),
+                         valid=bool(s.isValid()), bounding_box=_box(s.BoundBox))
+        out.append(entry)
+    sk = [model.definition(x) for x in model.sketches(doc)]
+    return {"document": doc.Label, "unit": "mm", "bodies": out, "total_volume": round(model.volume(doc), 3),
+            "sketches": sk, "sketches_not_fully_defined": [d["sketch"] for d in sk if d["definition"] != "fully_defined"]}
+
+
+def _point_on(face):
+    """A point that is on the face itself (a face's centre of mass can be in a hole)."""
+    c = face.CenterOfMass
+    if face.isInside(c, 1e-6, True):
+        return c
+    u0, u1, v0, v1 = face.ParameterRange
+    for i in range(1, 8):
+        for j in range(1, 8):
+            p = face.valueAt(u0 + (u1 - u0) * i / 8, v0 + (v1 - v0) * j / 8)
+            if face.isInside(p, 1e-6, True):
+                return p
+    return face.Vertexes[0].Point
+
+
+def _face(i, f):
+    p = _point_on(f)
+    entry = {"id": f"Face{i + 1}", "type": type(f.Surface).__name__, "area": round(f.Area, 4), "point": model.vec(p)}
+    try:
+        u, v = f.Surface.parameter(p)
+        entry["normal"] = model.vec(f.normalAt(u, v))
+    except Exception:
+        pass
+    if isinstance(f.Surface, Part.Cylinder):
+        entry["radius"] = round(f.Surface.Radius, 6)
+        entry["axis"] = model.vec(f.Surface.Axis)
+    return entry
+
+
+def _edge(i, e):
+    a, b = e.ParameterRange
+    entry = {"id": f"Edge{i + 1}", "type": type(e.Curve).__name__, "length": round(e.Length, 4),
+             "point": model.vec(e.valueAt((a + b) / 2)),
+             "start": model.vec(e.Vertexes[0].Point), "end": model.vec(e.Vertexes[-1].Point)}
+    if isinstance(e.Curve, Part.Circle):
+        entry["center"] = model.vec(e.Curve.Center)
+        entry["radius"] = round(e.Curve.Radius, 6)
+        entry["closed"] = e.isClosed()
+    return entry
+
+
+@op("get_geometry")
+def get_geometry(include_faces=True, include_edges=True, document=None):
+    """The faces and edges of the body's solid, each with a point on it, to pick them by in other calls."""
+    doc = documents.find(document)
+    b = model.body(doc)
+    s = model.solid(b)
+    if s is None:
+        raise OpError(f"{b.Label} has no solid yet.")
+    out = {"body": b.Label, "unit": "mm", "bounding_box": _box(s.BoundBox)}
+    if include_faces:
+        out["faces"] = [_face(i, f) for i, f in enumerate(s.Faces)]
+    if include_edges:
+        out["edges"] = [_edge(i, e) for i, e in enumerate(s.Edges)]
+    return out
+
+
+_VIEWS = {"iso": "viewIsometric", "isometric": "viewIsometric", "front": "viewFront", "top": "viewTop",
+          "right": "viewRight", "back": "viewRear", "left": "viewLeft", "bottom": "viewBottom"}
+
+
+@op("get_view")
+def get_view(view="iso", width=800, height=600, document=None):
+    """A PNG of the document's 3D view, as base64."""
+    if not documents.gui_up():
+        raise OpError("FreeCAD is running without its window, so there is no view to capture.", "no_gui")
+    import FreeCADGui as Gui
+
+    doc = documents.find(document)
+    key = str(view).strip().lower()
+    if key not in _VIEWS:
+        raise OpError(f"Unknown view '{view}'. Use {', '.join(_VIEWS)}.")
+    w, h = int(model.number(width, "width", True)), int(model.number(height, "height", True))
+    if not (16 <= w <= 4096 and 16 <= h <= 4096):
+        raise OpError("width and height must be 16 to 4096 pixels")
+    gui_doc = Gui.getDocument(doc.Name)
+    view_obj = gui_doc.ActiveView if gui_doc else None
+    if view_obj is None or not hasattr(view_obj, "saveImage"):
+        raise OpError(f"{doc.Label} has no 3D view open.", "no_view")
+    getattr(view_obj, _VIEWS[key])()
+    view_obj.fitAll()
+    fd, path = tempfile.mkstemp(suffix=".png", prefix="fcmcpnet-")
+    os.close(fd)
+    try:
+        view_obj.saveImage(path, w, h, "Current")
+        with open(path, "rb") as f:
+            data = base64.b64encode(f.read()).decode("ascii")
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    return {"view": key, "width": w, "height": h, "mime_type": "image/png", "data": data}
+
+
+_FORMATS = {".step": "step", ".stp": "step", ".stl": "stl", ".iges": "iges", ".igs": "iges", ".brep": "brep"}
+
+
+@op("export_model")
+def export_model(path, overwrite=False, document=None):
+    """Writes the document's solids to a STEP, STL, IGES or BREP file (the format comes from the extension), then reads
+    the file back to check it."""
+    doc = documents.find(document)
+    if not isinstance(path, str) or not os.path.isabs(path):
+        raise OpError("path must be an absolute path ending in .step, .stp, .stl, .iges, .igs or .brep")
+    fmt = _FORMATS.get(os.path.splitext(path)[1].lower())
+    if fmt is None:
+        raise OpError("The extension must be .step, .stp, .stl, .iges, .igs or .brep.")
+    if not os.path.isdir(os.path.dirname(path)):
+        raise OpError(f"The folder does not exist: {os.path.dirname(path)}")
+    if os.path.exists(path) and not overwrite:
+        raise OpError(f"{path} already exists. Pass overwrite=true to replace it.")
+    shapes = [s for s in (model.solid(b) for b in model.bodies(doc)) if s is not None]
+    if not shapes:
+        raise OpError(f"{doc.Label} has no solid to export.")
+    shape = shapes[0] if len(shapes) == 1 else Part.makeCompound(shapes)
+    if fmt == "stl":
+        import Mesh
+        import MeshPart
+
+        mesh = MeshPart.meshFromShape(Shape=shape, LinearDeflection=0.05, AngularDeflection=0.2618, Relative=False)
+        mesh.write(path)
+        back = Mesh.Mesh(path)
+        check = {"triangles": back.CountFacets, "bounding_box": _box(back.BoundBox)}
+    else:
+        getattr(shape, {"step": "exportStep", "iges": "exportIges", "brep": "exportBrep"}[fmt])(path)
+        back = Part.read(path)
+        check = {"solids": len(back.Solids), "volume": round(back.Volume, 3), "bounding_box": _box(back.BoundBox)}
+    return {"file": path, "format": fmt, "bytes": os.path.getsize(path), "bodies": len(shapes),
+            "model_volume": round(sum(s.Volume for s in shapes), 3), "read_back": check}

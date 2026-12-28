@@ -1,0 +1,167 @@
+"""End-to-end test of the FreeCAD-MCP-NET add-on against the sandbox FreeCAD from start_sandbox.py (port 9891).
+
+Usage: python test_addon.py      (any Python 3.10+; uses only the standard library)
+Builds a small part, checks names, volumes, sketch definition, rollback on failure, undo and the server's refusals.
+Exits 0 when every check passes.
+"""
+import json
+import math
+import os
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+
+PORT = 9891
+TOKEN = "sandbox-test-token"
+URL = f"http://127.0.0.1:{PORT}/rpc"
+failures = []
+
+
+def raw(body, headers=None, path="/rpc"):
+    h = {"Content-Type": "application/json", "Authorization": f"Bearer {TOKEN}"}
+    h.update(headers or {})
+    h = {k: v for k, v in h.items() if v is not None}
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", data=json.dumps(body).encode(), headers=h, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read())
+
+
+def call(method, **params):
+    status, reply = raw({"method": method, "params": params})
+    assert status == 200, (method, status, reply)
+    return reply
+
+
+def ok(method, **params):
+    reply = call(method, **params)
+    if not reply["ok"]:
+        raise AssertionError(f"{method} failed: {reply['error']}")
+    return reply["result"]
+
+
+def check(label, cond, detail=""):
+    print(("PASS " if cond else "FAIL ") + label + (f"  [{detail}]" if detail and not cond else ""))
+    if not cond:
+        failures.append(label)
+
+
+def sketch_xy(orientation, world):
+    """World point -> sketch (x, y), from a sketch's orientation."""
+    o, xa, ya = orientation["origin"], orientation["x_axis"], orientation["y_axis"]
+    d = [world[i] - o[i] for i in range(3)]
+    return sum(d[i] * xa[i] for i in range(3)), sum(d[i] * ya[i] for i in range(3))
+
+
+# --- the server's refusals -------------------------------------------------------------------------------
+check("refuses a missing token", raw({"method": "ping"}, {"Authorization": None})[0] == 401)
+check("refuses a wrong token", raw({"method": "ping"}, {"Authorization": "Bearer nope"})[0] == 401)
+check("refuses a web page (Origin header)", raw({"method": "ping"}, {"Origin": "http://evil.example"})[0] == 403)
+check("refuses another path", raw({"method": "ping"}, path="/other")[0] == 404)
+r = call("no_such_op")
+check("reports an unknown operation", not r["ok"] and r["error"]["code"] == "unknown_method")
+r = call("pad", dpeth=5)
+check("reports a misspelt parameter", not r["ok"] and "dpeth" in r["error"]["message"], r)
+
+# --- status ----------------------------------------------------------------------------------------------
+st = ok("status")
+check("status reports FreeCAD, the GUI and the operations", st["gui"] and "pad" in st["operations"] and st["protocol"] == 1)
+check("this is the sandbox", any(d["label"] == "SANDBOX_MARKER" for d in st["documents"]))
+
+# --- a plate with a named base sketch ----------------------------------------------------------------------
+doc = ok("new_document", name="Addon Test")["document"]
+sk = ok("create_sketch", plane="XY", name="Base Outline")
+check("sketch takes its name", sk["sketch"] == "Base Outline")
+d = ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 40, "y2": 20}])
+check("rectangle is fully defined", d["definition"] == "fully_defined", d)
+p = ok("pad", depth=10)
+check("pad gets a descriptive default name", p["feature"] == "Pad 10mm", p)
+check("pad volume is 40 x 20 x 10", abs(p["volume_after"] - 8000) < 1e-6, p)
+check("explicitly named sketch keeps its name", p["sketch"] == "Base Outline", p)
+
+r = call("create_sketch", plane="XY", name="base outline")
+check("a name already used is refused (any case)", not r["ok"] and "already exists" in r["error"]["message"], r)
+
+# --- a hole through the top, named ----------------------------------------------------------------------------
+sk = ok("create_sketch_on_face", point=[20, 10, 10])
+x, y = sketch_xy(sk["orientation"], [20, 10, 10])
+d = ok("draw_shapes", shapes=[{"type": "circle", "x": x, "y": y, "radius": 3}])
+check("circle is fully defined", d["definition"] == "fully_defined", d)
+c = ok("pocket", through_all=True, name="Vent")
+check("pocket takes its name", c["feature"] == "Vent", c)
+check("pocket's sketch is named after it", c["sketch"] == "Vent Sketch", c)
+check("pocket removed the hole's volume", abs(c["volume_change"] + math.pi * 9 * 10) < 1e-3, c)
+
+# --- an arc and lines sharing points: a slot outline, fully defined -------------------------------------------------
+sk = ok("create_sketch", plane="XZ")
+d = ok("draw_shapes", sketch=sk["sketch"], shapes=[
+    {"type": "line", "x1": 5, "y1": 2, "x2": 15, "y2": 2},
+    {"type": "arc", "cx": 15, "cy": 4, "radius": 2, "start_angle": -90, "end_angle": 90},
+    {"type": "line", "x1": 15, "y1": 6, "x2": 5, "y2": 6},
+    {"type": "arc", "cx": 5, "cy": 4, "radius": 2, "start_angle": 90, "end_angle": 270}])
+check("slot outline (lines and arcs) is fully defined", d["definition"] == "fully_defined", d)
+slot = ok("pocket", through_all=True, both_directions=True, sketch=sk["sketch"])
+check("through-all pocket default name", slot["feature"] == "Pocket Through All", slot)
+check("slot cut material", slot["volume_change"] < -1, slot)
+
+# --- fillet and chamfer, picked by points from get_geometry ------------------------------------------------------
+g = ok("get_geometry")
+vertical = [e for e in g["edges"] if e["type"] == "Line" and abs(e["start"][2] - e["end"][2]) > 9
+            and e["point"][0] in (0, 40) and e["point"][1] in (0, 20)]   # the plate's corners, not the hole's seam
+check("get_geometry lists the four vertical corner edges", len(vertical) == 4, len(vertical))
+f = ok("fillet", edges=[vertical[0]["point"], vertical[1]["point"]], radius=2)
+check("fillet default name", f["feature"] == "Fillet R2mm" and f["edges"] == 2, f)
+r = call("chamfer", edges=[[999, 999, 999]], distance=1)
+check("an edge point that misses is refused", not r["ok"] and "No edge" in r["error"]["message"], r)
+r = call("chamfer", edges=[vertical[2]["point"]], distance=1, name="Vent")
+check("a feature name already used is refused", not r["ok"] and "already exists" in r["error"]["message"], r)
+ch = ok("chamfer", edges=[vertical[2]["point"]], distance=1)
+check("chamfer default name", ch["feature"] == "Chamfer 1mm", ch)
+
+# --- failures leave the model as it was ------------------------------------------------------------------------
+before = ok("list_features")["features"]
+r = call("draw_shapes", shapes=[{"type": "circle", "x": 0, "y": 0, "radius": 1}, {"type": "hexagon"}], sketch="Base Outline")
+check("a bad shape is refused", not r["ok"] and "hexagon" in r["error"]["message"], r)
+check("...and nothing was drawn", ok("list_features")["features"] == before)
+sk = ok("create_sketch", plane="XY", name="Too Big")
+ok("draw_shapes", constrain=False, shapes=[{"type": "circle", "x": 0, "y": 0, "radius": 2}, {"type": "line", "x1": -5, "y1": 0, "x2": 5, "y2": 0}])
+r = call("pad", depth=5)
+check("pad of an open profile fails", not r["ok"], r)
+after = ok("list_features")["features"]
+check("...and leaves no feature behind", [x["name"] for x in after if x["type"] == "Pad"] == ["Pad 10mm"], after)
+check("no feature is in error", not any(x["in_error"] for x in after), [x for x in after if x["in_error"]])
+
+# --- rename, undo, summary, view, save, close --------------------------------------------------------------------
+rn = ok("rename_feature", feature="Pad 10mm", name="Plate")
+check("rename_feature", rn["name"] == "Plate")
+u = ok("undo")
+check("undo reverts the last step", u["undone"] == "rename_feature" and any(x["name"] == "Pad 10mm" for x in ok("list_features")["features"]), u)
+s = ok("get_model_summary")
+check("summary: one valid solid", s["bodies"][0]["solids"] == 1 and s["bodies"][0]["valid"], s["bodies"])
+check("summary lists the open sketch as not fully defined", s["sketches_not_fully_defined"] == ["Too Big"], s["sketches_not_fully_defined"])
+v = ok("get_view", view="iso", width=320, height=240)
+check("get_view returns a PNG", v["mime_type"] == "image/png" and v["data"].startswith("iVBOR"))
+path = os.path.join(tempfile.gettempdir(), "fcmcpnet_addon_test.FCStd")
+sv = ok("save_document", path=path)
+check("save_document writes the file", os.path.isfile(path) and sv["file"].lower() == path.lower(), sv)
+for ext in (".step", ".stl"):
+    out = os.path.join(tempfile.gettempdir(), "fcmcpnet_addon_test" + ext)
+    if os.path.exists(out):
+        os.remove(out)
+    e = ok("export_model", path=out)
+    good = e["read_back"].get("solids") == 1 if ext == ".step" else e["read_back"]["triangles"] > 100
+    check(f"export_model writes {ext} and reads it back", good and os.path.isfile(out), e)
+    r = call("export_model", path=out)
+    check(f"export_model will not overwrite {ext} unasked", not r["ok"] and "overwrite" in r["error"]["message"], r)
+    os.remove(out)
+ok("close_document", document=doc)
+o = ok("open_document", path=path)
+check("the saved file opens again with its names", any(x["name"] == "Vent" for x in ok("list_features", document=o["document"])["features"]))
+ok("close_document", document=o["document"])
+os.remove(path)
+
+print(f"\n{'All checks passed' if not failures else f'{len(failures)} failed: ' + ', '.join(failures)}")
+sys.exit(1 if failures else 0)

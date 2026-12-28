@@ -1,0 +1,103 @@
+using System.ComponentModel;
+using System.Text.Json;
+using FreeCAD_MCP_NET.Services;
+using ModelContextProtocol.Server;
+
+namespace FreeCAD_MCP_NET.Tools;
+
+/// <summary>Features built from sketches and on edges, plus listing, renaming and undo.</summary>
+[McpServerToolType]
+public sealed class FeatureTools(FreeCadSession fc)
+{
+    static string Made(JsonElement r, string verb)
+    {
+        var change = r.Num("volume_change") ?? 0;
+        return $"{verb} '{r.Str("feature")}'" + (r.Str("sketch") is { } s ? $" from '{s}'" : "") +
+               $"; volume {r.Num("volume_before"):0.###} -> {r.Num("volume_after"):0.###} mm³ ({change:+0.###;-0.###;0}).{r.Notes()}";
+    }
+
+    /// <summary>MCP tool <c>extrude_sketch</c>.</summary>
+    [McpServerTool(Name = "extrude_sketch"), Description(
+        "Extrude a closed sketch profile into solid (a FreeCAD Pad), along the sketch's normal. If the call fails, the part is left as it was.")]
+    public Task<string> Extrude(
+        [Description("Depth in mm (default 10)")] double depth = 10,
+        [Description("Extrude half the depth each way (default false)")] bool both_directions = false,
+        [Description("Extrude the other way, against the sketch's normal (default false)")] bool reverse = false,
+        [Description(Docs.Sketch)] string? sketch = null,
+        [Description(Docs.Name)] string? name = null,
+        [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
+    {
+        var r = await fc.Call("pad", new { depth, both_directions, reverse, sketch, name, document });
+        return (Made(r, "Extruded"), r);
+    });
+
+    /// <summary>MCP tool <c>cut_extrude</c>.</summary>
+    [McpServerTool(Name = "cut_extrude"), Description(
+        "Cut a closed sketch profile into the solid (a FreeCAD Pocket), into the material from the sketch's plane. " +
+        "A sketch on a face cuts into the part by default. Check volume_change: zero means the cut missed. If the call fails, the part is left as it was.")]
+    public Task<string> Cut(
+        [Description("Depth in mm (default 10); ignored with through_all")] double depth = 10,
+        [Description("Cut through the whole part (default false)")] bool through_all = false,
+        [Description("Cut half the depth each way, or through all both ways (default false)")] bool both_directions = false,
+        [Description("Cut the other way (default false)")] bool reverse = false,
+        [Description(Docs.Sketch)] string? sketch = null,
+        [Description(Docs.Name)] string? name = null,
+        [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
+    {
+        var r = await fc.Call("pocket", new { depth, through_all, both_directions, reverse, sketch, name, document });
+        return (Made(r, "Cut"), r);
+    });
+
+    /// <summary>MCP tool <c>fillet_edges</c>.</summary>
+    [McpServerTool(Name = "fillet_edges"), Description("Round edges of the part, picked by a point on each (edge 'point's from get_geometry).")]
+    public Task<string> Fillet(
+        [Description(Docs.Edges)] double[][] edges,
+        [Description("Radius in mm (default 2)")] double radius = 2,
+        [Description(Docs.Name)] string? name = null,
+        [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
+    {
+        var r = await fc.Call("fillet", new { edges, radius, name, document });
+        return (Made(r, $"Filleted {r.Num("edges")} edge(s) as"), r);
+    });
+
+    /// <summary>MCP tool <c>chamfer_edges</c>.</summary>
+    [McpServerTool(Name = "chamfer_edges"), Description("Bevel edges of the part by an equal distance each way, picked by a point on each (edge 'point's from get_geometry).")]
+    public Task<string> Chamfer(
+        [Description(Docs.Edges)] double[][] edges,
+        [Description("Distance in mm along each face (default 2)")] double distance = 2,
+        [Description(Docs.Name)] string? name = null,
+        [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
+    {
+        var r = await fc.Call("chamfer", new { edges, distance, name, document });
+        return (Made(r, $"Chamfered {r.Num("edges")} edge(s) as"), r);
+    });
+
+    /// <summary>MCP tool <c>list_features</c>.</summary>
+    [McpServerTool(Name = "list_features"), Description("List the sketches and features of each body in order, with their type, whether they are in error, and each sketch's definition.")]
+    public Task<string> List([Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
+    {
+        var r = await fc.Call("list_features", new { document });
+        var all = r.Items("features").ToList();
+        var bad = all.Where(f => f.GetProperty("in_error").GetBoolean()).Select(f => f.Str("name")).ToList();
+        return ($"{all.Count} feature(s)." + (bad.Count > 0 ? $" In error: {string.Join(", ", bad)}." : ""), r);
+    });
+
+    /// <summary>MCP tool <c>rename_feature</c>.</summary>
+    [McpServerTool(Name = "rename_feature"), Description("Rename a sketch or feature, as it shows in the model tree. The new name must not already be used.")]
+    public Task<string> Rename(
+        [Description("Current name")] string feature,
+        [Description("New name")] string name,
+        [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
+    {
+        var r = await fc.Call("rename_feature", new { feature, name, document });
+        return ($"Renamed '{r.Str("renamed")}' to '{r.Str("name")}'.", r);
+    });
+
+    /// <summary>MCP tool <c>undo</c>.</summary>
+    [McpServerTool(Name = "undo"), Description("Undo the last change. Each tool call that changed the part is one step.")]
+    public Task<string> Undo([Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
+    {
+        var r = await fc.Call("undo", new { document });
+        return ($"Undid {r.Str("undone") ?? "the last step"}; volume is now {r.Num("volume"):0.###} mm³.", r);
+    });
+}
