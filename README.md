@@ -90,6 +90,7 @@ FreeCAD-MCP-NET/                 the MCP server
     FeatureTools.cs              extrude, cut, revolve, fillet, chamfer, list, rename, undo
     HoleTools.cs                 hole_wizard
     PatternTools.cs              linear_pattern, circular_pattern, mirror_features
+    MaterialTools.cs             list_materials, set_material
     EditTools.cs                 get_feature_parameters, edit_extrude, edit_fillet_edges, suppress_features
     InspectionTools.cs           get_geometry, get_model_summary, get_view, export_model
     PdfTools.cs                  read_pdf
@@ -100,7 +101,7 @@ addon/FreeCAD-MCP-NET/           the FreeCAD add-on (copy into FreeCAD's Mod fol
     server.py                    HTTP server on 127.0.0.1: token, origin and host checks
     dispatch.py                  runs each request on FreeCAD's GUI thread
     registry.py                  the operations, and the undo transaction around each change
-    documents.py, sketches.py, features.py, holes.py, patterns.py, edits.py, inspection.py   the operations
+    documents.py, sketches.py, features.py, holes.py, patterns.py, materials.py, edits.py, inspection.py   the operations
     naming.py                    feature and sketch names
 tests/
   addon/                         sandbox FreeCAD launcher and the add-on's end-to-end test
@@ -142,7 +143,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Edit existing features: an extrude's or cut's end condition, depth and direction, a fillet's or chamfer's edges and size, and read any feature's settings (`edit_extrude`, `edit_fillet_edges`, `get_feature_parameters`). A feature that still has its default name is renamed to match (`Pad 10mm` → `Pad 25mm`); a name you gave it is kept.
 - [x] Suppress and unsuppress features, also suppressing what is built on their geometry so nothing is left in error (`suppress_features`).
 - [ ] Checkpoints: mark the part and roll back to the mark (`create_checkpoint`, `rollback_to_checkpoint`).
-- [ ] Materials (`list_materials`, `set_material`), with mass in the summary.
+- [x] Materials from FreeCAD's library (those with a density), searched by name or class and set on the part's bodies, with each body's material and mass in the summary (`list_materials`, `set_material`, `get_model_summary`).
 
 ### Assemblies and sheet metal
 
@@ -167,7 +168,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Windows and Linux: built on every push, and tested end to end against FreeCAD 26.3 on both.
 - [ ] macOS: builds, but requires testing on a Mac (and signing, so macOS lets a downloaded server run).
 
-## Tools (32)
+## Tools (34)
 
 | Tool | What it does |
 | --- | --- |
@@ -186,6 +187,8 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 | `linear_pattern` | Copy `features` along `direction` (`count`, `spacing`, `reverse`), and along `direction2` for a grid (`name?`) |
 | `circular_pattern` | Copy `features` around `axis`: `count` over `angle` (default 360), `reverse` (`name?`) |
 | `mirror_features` | Mirror `features` across `plane`: `Top`, `Front`, `Right`, a datum plane or `face:x,y,z` (`name?`) |
+| `list_materials` | Materials with a density: name, class, density, library (`filter`, `limit`, `library`) |
+| `set_material` | Set a material on every body, or on `body`; replies with the mass |
 | `fillet_edges` / `chamfer_edges` | `edges` as points, `radius` / `distance` (`name?`) |
 | `list_features` / `rename_feature` / `undo` | Feature tree (with suppressed state); rename; undo the last change |
 | `get_feature_parameters` | A feature's settings: end condition, depth, reverse, face; radius / distance and edges; a hole's size and positions; a pattern's seeds, counts, spacing and references |
@@ -193,7 +196,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 | `edit_fillet_edges` | `add` / `remove` edges by point, `radius` / `distance` |
 | `suppress_features` | Suppress or unsuppress by name (`suppress`) |
 | `get_geometry` | Faces and edges with a point on each |
-| `get_model_summary` | Volume, area, size, validity and sketch definition |
+| `get_model_summary` | Volume, area, size, validity, material and mass, and sketch definition |
 | `get_view` | PNG of the 3D view: `iso`, `front`, `top`, `right`, `back`, `left`, `bottom` |
 | `export_model` | STEP, STL, IGES or BREP, read back (`overwrite`) |
 | `read_pdf` | Text and page images of a PDF drawing |

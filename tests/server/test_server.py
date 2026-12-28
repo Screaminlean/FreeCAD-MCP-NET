@@ -63,8 +63,9 @@ expected = {"get_freecad_info", "create_new_part", "open_document", "save_docume
             "cut_extrude", "fillet_edges", "chamfer_edges", "list_features", "rename_feature", "undo", "get_geometry",
             "get_model_summary", "get_view", "export_model", "read_pdf",
             "get_feature_parameters", "edit_extrude", "edit_fillet_edges", "suppress_features", "revolve_sketch", "hole_wizard",
-            "linear_pattern", "circular_pattern", "mirror_features"}
-check("all 32 tools are listed", set(names) == expected, set(names) ^ expected)
+            "linear_pattern", "circular_pattern", "mirror_features",
+            "list_materials", "set_material"}
+check("all 34 tools are listed", set(names) == expected, set(names) ^ expected)
 check("the modelling prompt is listed", any(p["name"] == "modeling_strategy" for p in rpc("prompts/list")["prompts"]))
 
 text, _ = ok("get_freecad_info")
@@ -138,6 +139,14 @@ text, mi = ok("mirror_features", features=["M3 Tapped Hole"], plane=plane)
 check("mirror_features over MCP", mi["feature"] == "Mirror of M3 Tapped Hole" and mi["volume_change"] < 0, text)
 err, content = tool("linear_pattern", features=["M3 Tapped Hole"], direction="X", count=2, spacing=100)
 check("a linear_pattern off the part is an MCP error", err and "changed nothing" in content[0]["text"], content)
+text, _ = ok("get_model_summary")
+check("get_model_summary says when there is no material", "no material on Body" in text, text)
+text, lm = ok("list_materials", filter="Steel-Generic")
+check("list_materials over MCP", any(m["name"] == "Steel-Generic" for m in lm["materials"]) and "material(s) found" in text, text)
+text, sm = ok("set_material", material="Steel-Generic")
+text2, summ = ok("get_model_summary")
+check("set_material over MCP, and the mass in get_model_summary", sm["density_kg_m3"] == 7900 and summ["total_mass_kg"] > 0
+      and abs(summ["total_mass_kg"] - summ["total_volume"] * 7.9e-6) < 1e-6 and ", mass " in text2 and " kg." in text2, (text, text2))
 ok("close_document")
 proc.stdin.close()
 proc.wait(10)

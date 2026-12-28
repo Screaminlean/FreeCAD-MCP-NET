@@ -7,7 +7,7 @@ import tempfile
 import FreeCAD as App
 import Part
 
-from . import documents, model
+from . import documents, materials, model
 from .registry import OpError, op
 
 
@@ -19,20 +19,33 @@ def _box(bb):
 
 @op("get_model_summary")
 def get_model_summary(document=None):
-    """Each body's volume, area, size and validity, and how well defined every sketch is."""
+    """Each body's volume, area, size, validity, material and mass, and how well defined every sketch is."""
     doc = documents.find(document)
-    out = []
+    out, mass, unset = [], 0.0, []
     for b in model.bodies(doc):
         s = model.solid(b)
         entry = {"body": b.Label, "tip": b.Tip.Label if b.Tip else None,
                  "features": len([o for o in b.Group if not o.TypeId.startswith("App::Origin")])}
+        name, density = materials.body_material(b)
+        entry["material"] = name
+        if density is not None:
+            entry["density_kg_m3"] = round(density, 3)
         if s is not None:
             entry.update(volume=round(s.Volume, 3), area=round(s.Area, 3), solids=len(s.Solids),
                          valid=bool(s.isValid()), bounding_box=_box(s.BoundBox))
+            if density is None:
+                unset.append(b.Label)
+            else:
+                entry["mass_kg"] = round(materials.mass_kg(s.Volume, density), 6)
+                mass += entry["mass_kg"]
         out.append(entry)
     sk = [model.definition(x) for x in model.sketches(doc)]
-    return {"document": doc.Label, "unit": "mm", "bodies": out, "total_volume": round(model.volume(doc), 3),
-            "sketches": sk, "sketches_not_fully_defined": [d["sketch"] for d in sk if d["definition"] != "fully_defined"]}
+    reply = {"document": doc.Label, "unit": "mm", "bodies": out, "total_volume": round(model.volume(doc), 3),
+             "total_mass_kg": round(mass, 6) if not unset and any("mass_kg" in e for e in out) else None,
+             "sketches": sk, "sketches_not_fully_defined": [d["sketch"] for d in sk if d["definition"] != "fully_defined"]}
+    if unset:
+        reply["no_material"] = unset
+    return reply
 
 
 def _point_on(face):

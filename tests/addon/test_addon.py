@@ -413,6 +413,49 @@ for label, method, kw, words in (
 check("...and the refusals left nothing behind", names() == before)
 ok("close_document", document=pt)
 
+# --- materials and mass -------------------------------------------------------------------------------------------------------
+mt = ok("new_document", name="Material Test")["document"]
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 40, "y2": 20}])
+ok("pad", depth=10)
+s = ok("get_model_summary")
+check("no material: no mass, and the summary says which body", s["total_mass_kg"] is None and s["no_material"] == ["Body"]
+      and s["bodies"][0]["material"] is None, s)
+lm = ok("list_materials", filter="6061")
+al = next((m for m in lm["materials"] if m["name"] == "Aluminum-6061-T6"), None)
+check("list_materials finds 6061 aluminium with its density", al is not None and al["density_kg_m3"] == 2700 and "Aluminum" in al["class"], lm)
+lm = ok("list_materials", filter="steel", limit=5)
+check("list_materials limits its results", lm["total"] > 5 and len(lm["materials"]) == 5, lm)
+check("every listed material has a density", all(m["density_kg_m3"] > 0 for m in ok("list_materials", limit=300)["materials"]))
+sm = ok("set_material", material="aluminum-6061-t6")
+check("set_material: any case, mass of 8000 mm³ of aluminium", sm["material"] == "Aluminum-6061-T6" and abs(sm["mass_kg"] - 0.0216) < 1e-9
+      and sm["bodies"][0]["body"] == "Body", sm)
+sk = ok("create_sketch_on_face", point=[20, 10, 10])
+x, y = sketch_xy(sk["orientation"], [20, 10, 10])
+ok("draw_shapes", shapes=[{"type": "circle", "x": x, "y": y, "radius": 3}])
+ok("pocket", through_all=True)
+s = ok("get_model_summary")
+want = (8000 - math.pi * 9 * 10) * 2.7e-6
+check("the mass follows features added after the material", abs(s["total_mass_kg"] - want) < 1e-6
+      and s["bodies"][0]["material"] == "Aluminum-6061-T6" and s["bodies"][0]["density_kg_m3"] == 2700, s)
+for label, kw, words in (("an unknown material", dict(material="Unobtainium"), "No material named"),
+                         ("a near miss, with close matches", dict(material="Aluminium 6061"), "Aluminum-6061-T6"),
+                         ("an unknown body", dict(material="Steel-Generic", body="Wing"), "No body named")):
+    r = call("set_material", **kw)
+    check(f"set_material refuses {label}", not r["ok"] and words in r["error"]["message"], r)
+mpath = os.path.join(tempfile.gettempdir(), "fcmcpnet_material_test.FCStd")
+ok("save_document", path=mpath)
+ok("close_document", document=mt)
+o = ok("open_document", path=mpath)
+s = ok("get_model_summary", document=o["document"])
+check("the material is saved with the part", s["bodies"][0]["material"] == "Aluminum-6061-T6" and abs(s["total_mass_kg"] - want) < 1e-6, s)
+ok("set_material", material="Steel-Generic", document=o["document"])
+ok("undo", document=o["document"])
+s = ok("get_model_summary", document=o["document"])
+check("undo takes back set_material", s["bodies"][0]["material"] == "Aluminum-6061-T6", s)
+ok("close_document", document=o["document"])
+os.remove(mpath)
+
 o = ok("open_document", path=path)
 check("the saved file opens again with its names", any(x["name"] == "Vent" for x in ok("list_features", document=o["document"])["features"]))
 ok("close_document", document=o["document"])
