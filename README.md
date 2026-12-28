@@ -125,8 +125,9 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 
 - [x] Read PDF drawings: each page's text and a rendered image, with no external renderer (`read_pdf`).
 - [x] Export the part as STEP, STL, IGES or BREP, read back to check it (`export_model`).
-- [ ] Read DXF files and turn their outlines into fully defined sketches (`read_dxf`, `dxf_to_sketch`).
-- [ ] Export flat patterns and faces as DXF.
+- [x] Read DXF files and turn their outlines into fully defined sketches: size, units, layers and contours first, then every outline in one undoable call, rectangles as rectangles, polyline bulges as arcs, units converted, layers to pick (`read_dxf`, `dxf_to_sketch`).
+- [x] Export faces and sketches as DXF, in millimetres, read back to check: the largest flat face, the face at a point, or a sketch (`export_dxf`).
+- [ ] Export flat patterns as DXF, once there is sheet metal.
 - [ ] Create FreeCAD TechDraw drawings from a part.
 
 ### MCP guidance, packaging and project
@@ -139,7 +140,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Windows and Linux: built on every push, and tested end to end against FreeCAD 26.3 on both.
 - [ ] macOS: builds, but requires testing on a Mac (and signing, so macOS lets a downloaded server run).
 
-## Tools (46)
+## Tools (49)
 
 | Tool | What it does |
 | --- | --- |
@@ -181,6 +182,9 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 | `get_view` | PNG of the 3D view: `iso`, `front`, `top`, `right`, `back`, `left`, `bottom` |
 | `export_model` | STEP, STL, IGES or BREP, read back (`overwrite`) |
 | `read_pdf` | Text and page images of a PDF drawing |
+| `read_dxf` | A DXF's size, units, layers, contours and entities (`max_entities`); needs no FreeCAD |
+| `dxf_to_sketch` | Draw a DXF's outlines into a sketch, fully defined (`sketch?`, `origin`, `layers`) |
+| `export_dxf` | The largest flat face, the face at `point`, or a `sketch`, to a DXF in mm, read back (`overwrite`) |
 
 Lengths are millimetres unless `set_units` or a tool's own `unit` says otherwise, and angles are always degrees. Replies are `[SUCCESS] message` followed by the details as JSON; a failure is an MCP error (`isError: true`) with FreeCAD's own wording.
 

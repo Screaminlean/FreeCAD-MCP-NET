@@ -17,6 +17,7 @@ from .registry import OpError, op
 
 # Sketch planes. FreeCAD's front view looks along +Y, so Front is the XZ plane, Top the XY plane and Right the YZ plane.
 _PLANES = {"xy": "XY_Plane", "top": "XY_Plane", "xz": "XZ_Plane", "front": "XZ_Plane", "yz": "YZ_Plane", "right": "YZ_Plane"}
+MAX_SHAPES = 2000   # per draw_shapes call: dxf_to_sketch draws a whole drawing in one call, so it is undone as one
 ROOT = (-1, 1)   # the sketch origin, as a constraint reference
 H_AXIS, V_AXIS = -1, -2   # the sketch's own horizontal and vertical axes, as geometry indices
 
@@ -99,23 +100,34 @@ class _Points:
                     continue
                 self.known.setdefault(self.key(p.x, p.y), (g, pos))
 
+    JOIN = 1e-5   # mm: points closer than this are the same point (arc ends computed from angles differ by rounding)
+
     @staticmethod
     def key(x, y):
         return (round(x, 6) + 0.0, round(y, 6) + 0.0)
 
+    def find(self, x, y):
+        """The known point at (x, y), allowing for rounding, or None."""
+        k = self.key(x, y)
+        if k in self.known:
+            return k
+        return next((q for q in self.known if abs(q[0] - x) <= self.JOIN and abs(q[1] - y) <= self.JOIN), None)
+
     def has(self, x, y):
-        return self.key(x, y) in self.known
+        return self.find(x, y) is not None
 
     def note(self, g, pos, x, y):
-        self.known.setdefault(self.key(x, y), (g, pos))
+        if self.find(x, y) is None:
+            self.known[self.key(x, y)] = (g, pos)
 
     def tie(self, g, pos, x, y, out):
         """Joins the point to a known one, or dimensions it from the origin and remembers it. A point on the sketch's
         own X or Y axis is held on that axis instead of getting a dimension of 0."""
-        k = self.key(x, y)
-        if k in self.known:
+        k = self.find(x, y)
+        if k is not None:
             out.append(Sketcher.Constraint("Coincident", *self.known[k], g, pos))
             return
+        k = self.key(x, y)
         self.known[k] = (g, pos)
         if abs(x) < 1e-9:
             out.append(Sketcher.Constraint("PointOnObject", g, pos, V_AXIS))
@@ -251,8 +263,8 @@ def draw_shapes(shapes, sketch=None, constrain=True, document=None):
     s = model.sketch(doc, sketch)
     if not isinstance(shapes, list) or not shapes:
         raise OpError("shapes must be a list of at least one shape")
-    if len(shapes) > 200:
-        raise OpError("At most 200 shapes per call.")
+    if len(shapes) > MAX_SHAPES:
+        raise OpError(f"At most {MAX_SHAPES} shapes per call.")
     pts = _Points(s)
     constraints = []
     for i, sh in enumerate(shapes):

@@ -67,8 +67,8 @@ expected = {"get_freecad_info", "create_new_part", "open_document", "save_docume
             "linear_pattern", "circular_pattern", "mirror_features",
             "list_materials", "set_material", "create_plane",
             "create_checkpoint", "list_checkpoints", "rollback_to_checkpoint", "delete_checkpoint",
-            "sweep", "loft", "set_units", "get_document_info", "edit_sketch", "list_dimensions", "set_dimensions"}
-check("all 46 tools are listed", set(names) == expected, set(names) ^ expected)
+            "sweep", "loft", "set_units", "get_document_info", "edit_sketch", "list_dimensions", "set_dimensions", "read_dxf", "dxf_to_sketch", "export_dxf"}
+check("all 49 tools are listed", set(names) == expected, set(names) ^ expected)
 check("the modelling prompt is listed", any(p["name"] == "modeling_strategy" for p in rpc("prompts/list")["prompts"]))
 
 def no_token_server(token_text):
@@ -238,6 +238,105 @@ text, u = ok("set_units", unit="mm")
 text, sm = ok("get_model_summary")
 check("back to mm", abs(sm["total_volume"] - 25.4 ** 3) < 1e-3 and sm["unit"] == "mm", text)
 ok("close_document")
+
+# DXF: read a drawing, draw it into a sketch fully defined, export a face and read it back
+def dxf(entities, insunits=4):
+    rows = ["0", "SECTION", "2", "HEADER", "9", "$ACADVER", "1", "AC1015", "9", "$INSUNITS", "70", str(insunits), "0", "ENDSEC",
+            "0", "SECTION", "2", "TABLES", "0", "TABLE", "2", "LAYER"]
+    for layer in ("0", "HOLES", "NOTES"):
+        rows += ["0", "LAYER", "2", layer, "70", "0"]
+    rows += ["0", "ENDTAB", "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES"]
+    for e in entities:
+        rows += e
+    rows += ["0", "ENDSEC", "0", "EOF"]
+    return "\n".join(rows) + "\n"
+
+
+def line(x1, y1, x2, y2, layer="0"):
+    return ["0", "LINE", "8", layer, "10", str(x1), "20", str(y1), "11", str(x2), "21", str(y2)]
+
+
+def arc(cx, cy, r, a0, a1, layer="0"):
+    return ["0", "ARC", "8", layer, "10", str(cx), "20", str(cy), "40", str(r), "50", str(a0), "51", str(a1)]
+
+
+tmp = tempfile.mkdtemp(prefix="fcmcpnet-dxf-")
+plate_dxf = os.path.join(tmp, "plate.dxf")
+bulge = math.tan(math.radians(90) / 4)   # a quarter turn counter-clockwise
+with open(plate_dxf, "w") as f:
+    f.write(dxf([
+        # a 100 x 60 plate, its lower-right corner rounded R10, as one closed polyline
+        ["0", "LWPOLYLINE", "8", "0", "90", "5", "70", "1", "10", "0", "20", "0", "10", "90", "20", "0", "42", repr(bulge),
+         "10", "100", "20", "10", "10", "100", "20", "60", "10", "0", "20", "60"],
+        ["0", "CIRCLE", "8", "HOLES", "10", "20", "20", "20", "40", "5"],
+        line(50, 36, 70, 36), arc(70, 40, 4, -90, 90), line(70, 44, 50, 44), arc(50, 40, 4, 90, 270),   # a slot
+        ["0", "SPLINE", "8", "NOTES"], ["0", "TEXT", "8", "NOTES", "10", "5", "20", "5", "40", "3", "1", "PLATE"],
+    ]))
+corner = 100 - 25 * math.pi
+plate_area = 6000 - corner - 25 * math.pi - (160 + 16 * math.pi)
+text, rd = ok("read_dxf", path=plate_dxf)
+check("read_dxf: size, units, layers and contours", rd["size"] == [100, 60] and rd["dxf_units"] == "millimetres"
+      and set(rd["layers"]) == {"0", "HOLES", "NOTES"} and len(rd["contours"]) == 3 and all(c["closed"] for c in rd["contours"])
+      and rd["not_read"] == {"SPLINE": 1, "TEXT": 1}, rd)
+check("read_dxf says what it did not read", "Not read: 1 SPLINE, 1 TEXT" in text and "100 x 60 mm" in text, text)
+_, rdi = ok("read_dxf", path=plate_dxf, unit="inch")
+check("read_dxf in inches", abs(rdi["size"][0] - 100 / 25.4) < 1e-6 and rdi["unit"] == "in", rdi)
+err, content = tool("read_dxf", path=os.path.join(tmp, "plate.dwg"))
+check("read_dxf explains DWG", err and "DWG" in content[0]["text"], content)
+
+ok("create_new_part", name="DXF Plate")
+ok("create_sketch", plane="XY", name="Plate Outline")
+text, ds = ok("dxf_to_sketch", path=plate_dxf)
+check("dxf_to_sketch: fully defined, in one call", ds["definition"] == "fully_defined" and ds["drawn"]["circles"] == 1
+      and ds["drawn"]["other_closed_outlines"] == 2 and ds["sketch"] == "Plate Outline" and "fully defined" in text, text)
+check("dxf_to_sketch lists what it could not draw", any("SPLINE" in n for n in ds["notes"]), ds)
+_, p = ok("extrude_sketch", depth=5)
+check("the DXF plate pads to the right volume (rounded corner, hole, slot)", abs(p["volume_after"] - 5 * plate_area) < 1e-3, p)
+
+out_dxf = os.path.join(tmp, "top.dxf")
+text, ex = ok("export_dxf", path=out_dxf, point=[50, 30, 5])
+check("export_dxf a face: three outlines, the plate's size, read back", ex["read_back"]["closed_contours"] == 3
+      and ex["read_back"]["open_contours"] == 0 and ex["read_back"]["size_mm"] == [100, 60] and ex["read_back"]["dxf_units"] == "millimetres"
+      and ex["entity_counts"].get("CIRCLE") == 1, ex)
+err, content = tool("export_dxf", path=out_dxf)
+check("export_dxf will not replace a file", err and "already exists" in content[0]["text"], content)
+_, ex2 = ok("export_dxf", path=os.path.join(tmp, "largest.dxf"))
+check("export_dxf picks the largest flat face by default", ex2["read_back"]["size_mm"] == [100, 60], ex2)
+_, ex3 = ok("export_dxf", path=os.path.join(tmp, "sketch.dxf"), sketch="Plate Outline")
+check("export_dxf a sketch", ex3["read_back"]["closed_contours"] == 3 and ex3["exported"] == "sketch Plate Outline", ex3)
+err, content = tool("export_dxf", path=os.path.join(tmp, "side.dxf"), point=[100, 30, 2.5])
+check("export_dxf a side face works too", not err, content)
+ok("close_document")
+
+ok("create_new_part", name="DXF Round Trip")
+ok("create_sketch", plane="XY")
+_, ds = ok("dxf_to_sketch", path=out_dxf)
+_, p = ok("extrude_sketch", depth=5)
+check("an exported face imports back to the same part", ds["definition"] == "fully_defined" and abs(p["volume_after"] - 5 * plate_area) < 1e-3, p)
+ok("close_document")
+
+ok("create_new_part", name="DXF Layers")
+ok("create_sketch", plane="XY")
+_, ds = ok("dxf_to_sketch", path=plate_dxf, layers=["0"], origin="center")
+_, p = ok("extrude_sketch", depth=5)
+check("dxf_to_sketch with layers leaves the others out", "circles" not in ds["drawn"] and abs(p["volume_after"] - 5 * (plate_area + 25 * math.pi)) < 1e-3, p)
+_, bb = ok("get_model_summary")
+check("origin=center centres the drawing", bb["bodies"][0]["bounding_box"]["min"][:2] == [-50, -30], bb["bodies"][0])
+err, content = tool("dxf_to_sketch", path=plate_dxf, layers=["NOPE"])
+check("dxf_to_sketch names the layers when one is missing", err and "HOLES" in content[0]["text"], content)
+ok("close_document")
+
+inch_dxf = os.path.join(tmp, "inch.dxf")
+with open(inch_dxf, "w") as f:
+    f.write(dxf([["0", "LWPOLYLINE", "8", "0", "90", "4", "70", "1", "10", "0", "20", "0", "10", "2", "20", "0", "10", "2", "20", "1", "10", "0", "20", "1"]], insunits=1))
+ok("create_new_part", name="DXF Inch")
+ok("create_sketch", plane="XY")
+text, ds = ok("dxf_to_sketch", path=inch_dxf)
+_, p = ok("extrude_sketch", depth=10)
+check("an inch DXF is converted (a rectangle, 50.8 x 25.4 mm)", ds["drawn"] == {"rectangles": 1} and abs(p["volume_after"] - 50.8 * 25.4 * 10) < 1e-6, (ds, p))
+ok("close_document")
+
+shutil.rmtree(tmp, ignore_errors=True)
 proc.stdin.close()
 proc.wait(10)
 print(f"\n{'All checks passed' if not failures else f'{len(failures)} failed: ' + ', '.join(failures)}")
