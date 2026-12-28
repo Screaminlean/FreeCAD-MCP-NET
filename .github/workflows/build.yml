@@ -1,0 +1,55 @@
+# Builds and checks the server and the add-on on every branch push, and keeps the published exe and the add-on as a
+# workflow artifact. None of these steps needs FreeCAD; the end-to-end tests in tests/addon and tests/server do, so
+# they are run locally (see the README).
+name: Build
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+
+      # FreeCAD 26.3 bundles Python 3.13, so check the add-on with the same version
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Build (Debug)
+        run: dotnet build FreeCAD-MCP-NET/FreeCAD-MCP-NET.csproj -c Debug -warnaserror
+
+      - name: Compile the add-on and test scripts
+        run: python -m compileall -q -f addon tests
+
+      - name: Publish (Release)
+        run: dotnet publish FreeCAD-MCP-NET/FreeCAD-MCP-NET.csproj -c Release -warnaserror -o publish
+
+      - name: Server lists its tools over stdio
+        run: python tests/server/check_tools.py publish/FreeCAD-MCP-NET.exe
+
+      # The add-on goes next to the exe; SkiaSharp's 85 MB native debug symbols are not needed to run it
+      - name: Gather the add-on
+        shell: pwsh
+        run: |
+          Remove-Item publish/*.pdb
+          Copy-Item -Recurse addon/FreeCAD-MCP-NET publish/addon/FreeCAD-MCP-NET
+          Get-ChildItem publish/addon -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: freecad-mcp-net-${{ github.sha }}
+          path: publish/
+          if-no-files-found: error
+          retention-days: 14
