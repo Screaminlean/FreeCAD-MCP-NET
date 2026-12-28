@@ -66,8 +66,8 @@ expected = {"get_freecad_info", "create_new_part", "open_document", "save_docume
             "linear_pattern", "circular_pattern", "mirror_features",
             "list_materials", "set_material", "create_plane",
             "create_checkpoint", "list_checkpoints", "rollback_to_checkpoint", "delete_checkpoint",
-            "sweep", "loft", "set_units"}
-check("all 42 tools are listed", set(names) == expected, set(names) ^ expected)
+            "sweep", "loft", "set_units", "get_document_info"}
+check("all 43 tools are listed", set(names) == expected, set(names) ^ expected)
 check("the modelling prompt is listed", any(p["name"] == "modeling_strategy" for p in rpc("prompts/list")["prompts"]))
 
 text, _ = ok("get_freecad_info")
@@ -185,6 +185,9 @@ ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 2, "y2":
 text, p = ok("extrude_sketch", depth=0.5)
 check("the session's unit reaches the add-on", p["feature"] == "Pad 0.5in" and abs(p["volume_change"] - 1) < 1e-9 and "in³" in text, text)
 text, sm = ok("get_model_summary", unit="mm")
+dtext, di = ok("get_document_info")
+check("get_document_info over MCP", di["session_unit"] == "inch" and di["unit"] == "in" and abs(di["total_volume"] - 1) < 1e-9
+      and "not saved yet" in dtext and "Session unit: inch" in dtext and "Body (no material)" in dtext, dtext)
 check("a tool's own unit overrides it", abs(sm["total_volume"] - 25.4 ** 3) < 1e-3 and "mm³" in text, text)
 err, content = tool("set_units", unit="furlong")
 check("set_units refuses an unknown unit", err and "Unknown unit 'furlong'" in content[0]["text"], content)

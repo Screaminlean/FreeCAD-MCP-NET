@@ -73,6 +73,25 @@ public sealed class DocumentTools(FreeCadSession fc)
         return ($"'{r.Str("label")}' is now active.", r);
     });
 
+    /// <summary>MCP tool <c>get_document_info</c>.</summary>
+    [McpServerTool(Name = "get_document_info"), Description(
+        "Details of a document: its file (and whether it is saved and modified), when it was created and last saved, each body with " +
+        "its material, volume and mass, the materials used, and how many sketches, features, reference planes, undo steps and " +
+        "checkpoints it has. Also reports the session's length unit. For the part's size and sketch definitions use get_model_summary.")]
+    public Task<string> DocInfo(
+        [Description(Docs.Unit)] string? unit = null,
+        [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
+    {
+        var r = await fc.Call("get_document_info", new { document, unit });
+        var bodies = r.Items("bodies").Select(b =>
+            $"{b.Str("body")} ({b.Str("material") ?? "no material"}" + (b.Num("mass_kg") is { } m ? $", {m:0.######} kg)" : ")")).ToList();
+        var file = r.Str("file") is { } f ? $"saved as {f}" + (r.TryGetProperty("modified", out var mod) && mod.GetBoolean() ? ", with unsaved changes" : "") : "not saved yet";
+        var data = System.Text.Json.Nodes.JsonNode.Parse(r.GetRawText())!.AsObject();
+        data["session_unit"] = Units.Default;
+        return ($"'{r.Str("document")}', {file}. {bodies.Count} body(ies){(bodies.Count > 0 ? ": " + string.Join(", ", bodies) : "")}; " +
+                $"{r.Num("features")} feature(s), {r.Num("sketches")} sketch(es). Session unit: {Units.Default}.", (object?)data);
+    });
+
     /// <summary>MCP tool <c>set_units</c>.</summary>
     [McpServerTool(Name = "set_units"), Description(
         "Set the length unit for this session: mm (the default), cm, m, inch or ft. Every tool then takes and reports lengths and points " +

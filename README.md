@@ -86,7 +86,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Check the connection and report FreeCAD's and the add-on's versions (`get_freecad_info`).
 - [x] Create parts; open, save (and save as), and close documents; list open documents and choose the active one (`create_new_part`, `open_document`, `save_document`, `close_document`, `list_open_documents`, `set_active_document`).
 - [x] Units other than millimetres: mm, cm, m, inch or ft for the session, or for one call (`set_units`, and a `unit` on every tool that takes or reports a length).
-- [ ] Get document details: file, bodies, materials (`get_document_info`).
+- [x] Get document details: file, whether it is saved, dates, each body's material, volume and mass, and counts of sketches, features, reference planes, undo steps and checkpoints (`get_document_info`).
 
 ### Sketches and constraints
 
@@ -137,7 +137,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Windows and Linux: built on every push, and tested end to end against FreeCAD 26.3 on both.
 - [ ] macOS: builds, but requires testing on a Mac (and signing, so macOS lets a downloaded server run).
 
-## Tools (42)
+## Tools (43)
 
 | Tool | What it does |
 | --- | --- |
@@ -145,6 +145,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 | `create_new_part` | New part document (`name`) |
 | `open_document` / `save_document` / `close_document` | Open a `.FCStd`; save in place or to `path`; close (`save`) |
 | `list_open_documents` / `set_active_document` | Open documents, and which one tools work on |
+| `get_document_info` | File, saved and modified, dates, bodies with material, volume and mass, counts, and the session's unit |
 | `set_units` | Length unit for the session: `mm`, `cm`, `m`, `inch` or `ft`; any tool's own `unit` overrides it |
 | `create_sketch` | Sketch on `XY` (Top), `XZ` (Front), `YZ` (Right) or a reference plane by name (`name?`) |
 | `create_plane` | Reference plane by `method`: `offset`, `angle`, `mid`, `three_points`, `normal_to_edge`, `parallel_through_point`, from `reference`, `edge`, `points`, `second` (`flip`, `name?`) |

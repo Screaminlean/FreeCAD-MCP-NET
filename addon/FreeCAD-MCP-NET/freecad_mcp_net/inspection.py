@@ -48,6 +48,52 @@ def get_model_summary(document=None):
     return reply
 
 
+@op("get_document_info")
+def get_document_info(document=None):
+    """The document's file, dates and history, and each body with its material, volume and mass, with counts of what is in it."""
+    from . import checkpoints
+
+    doc = documents.find(document)
+    path = doc.FileName or None
+    bodies, mass, unset, names = [], 0.0, [], []
+    for b in model.bodies(doc):
+        s = model.solid(b)
+        name, density = materials.body_material(b)
+        entry = {"body": b.Label, "material": name, "tip": b.Tip.Label if b.Tip else None,
+                 "features": len([o for o in b.Group if not o.TypeId.startswith("App::Origin")])}
+        if density is not None:
+            entry["density_kg_m3"] = round(density, 3)
+            if name not in names:
+                names.append(name)
+        if s is not None:
+            entry["volume"] = round(s.Volume, 3)
+            if density is None:
+                unset.append(b.Label)
+            else:
+                entry["mass_kg"] = round(materials.mass_kg(s.Volume, density), 6)
+                mass += entry["mass_kg"]
+        bodies.append(entry)
+    objs = [o for o in doc.Objects if not o.TypeId.startswith("App::") or o.TypeId == "App::Part"]
+    count = lambda pred: sum(1 for o in objs if pred(o))
+    reply = {
+        "document": doc.Label, "internal_name": doc.Name, "file": path,
+        "saved": bool(path) and os.path.isfile(path), "file_bytes": os.path.getsize(path) if path and os.path.isfile(path) else None,
+        "modified": bool(getattr(doc, "Modified", False)), "active": App.ActiveDocument is doc,
+        "created": doc.CreationDate if doc.CreationDate not in ("", "Unknown") else None,
+        "last_saved": doc.LastModifiedDate if doc.LastModifiedDate not in ("", "Unknown") else None,
+        "bodies": bodies, "materials": names,
+        "total_volume": round(model.volume(doc), 3),
+        "total_mass_kg": round(mass, 6) if not unset and any("mass_kg" in e for e in bodies) else None,
+        "sketches": count(lambda o: o.TypeId == "Sketcher::SketchObject"),
+        "reference_planes": [o.Label for o in objs if o.TypeId == "PartDesign::Plane"],
+        "features": count(lambda o: o.TypeId.startswith("PartDesign::") and o.TypeId not in ("PartDesign::Body", "PartDesign::Plane")),
+        "undo_steps": len(doc.UndoNames), "checkpoints": [c["name"] for c in checkpoints._list(doc)],
+    }
+    if unset:
+        reply["no_material"] = unset
+    return reply
+
+
 def _point_on(face):
     """A point that is on the face itself (a face's centre of mass can be in a hole)."""
     c = face.CenterOfMass
