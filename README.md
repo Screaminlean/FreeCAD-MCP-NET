@@ -1,5 +1,6 @@
 # FreeCAD-MCP-NET
 
+[![Build](https://github.com/Screaminlean/FreeCAD-MCP-NET/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/Screaminlean/FreeCAD-MCP-NET/actions/workflows/build.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 ![.NET 11](https://img.shields.io/badge/.NET-11-512BD4)
 ![Platforms: Windows, Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-0078D6)
