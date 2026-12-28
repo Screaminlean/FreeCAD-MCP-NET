@@ -39,7 +39,8 @@
   
   <!-- Publishing produces a self-contained single-file exe, so the target machine needs no .NET install -->
   <PropertyGroup Condition="'$(_IsPublishing)' == 'true'">
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- Builds for the machine it runs on unless -r says otherwise (win-x64 and linux-x64 are tested; osx-* builds but is untested) -->
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <DebugType>none</DebugType>

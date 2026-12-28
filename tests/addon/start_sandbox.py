@@ -1,7 +1,7 @@
 """Starts a throwaway FreeCAD with the FreeCAD-MCP-NET add-on listening on port 9891 (never the default 9890), a token
 and a private user-data folder, so your own FreeCAD session and profile are not touched.
 
-Usage: python start_sandbox.py [path-to-freecad.exe]
+Usage: python start_sandbox.py [path-to-freecad]   (freecad.exe on Windows; the AppImage or freecad on Linux)
 Prints the process id; end that process afterwards. The token is in FC_TOKEN below; test_addon.py uses the same one.
 """
 import os
@@ -18,7 +18,7 @@ ADDON = os.path.abspath(os.path.join(HERE, "..", "..", "addon", "FreeCAD-MCP-NET
 exe = sys.argv[1] if len(sys.argv) > 1 else r"C:\Program Files\FreeCAD 26.3\bin\freecad.exe"
 
 if not os.path.isfile(exe):
-    sys.exit(f"FreeCAD not found: {exe} (pass the path to freecad.exe)")
+    sys.exit(f"FreeCAD not found: {exe} (pass the path to FreeCAD: freecad.exe on Windows, the AppImage or freecad on Linux)")
 with socket.socket() as s:
     s.settimeout(0.5)
     if s.connect_ex(("127.0.0.1", PORT)) == 0:

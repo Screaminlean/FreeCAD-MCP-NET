@@ -1,6 +1,7 @@
-# Builds and checks the server and the add-on on every branch push, and keeps the published exe and the add-on as a
-# workflow artifact. None of these steps needs FreeCAD; the end-to-end tests in tests/addon and tests/server do, so
-# they are run locally (see the README).
+# Builds and checks the server and the add-on on Windows and Linux on every branch push, and keeps each published
+# server with the add-on beside it as a workflow artifact. None of these steps needs FreeCAD; the end-to-end tests in
+# tests/addon and tests/server do, so they are run locally (see the README). macOS builds but is untested, so it is not
+# built here yet.
 name: Build
 
 on:
@@ -14,7 +15,17 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+            exe: FreeCAD-MCP-NET.exe
+          - os: ubuntu-latest
+            rid: linux-x64
+            exe: FreeCAD-MCP-NET
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
 
@@ -34,22 +45,22 @@ jobs:
         run: python -m compileall -q -f addon tests
 
       - name: Publish (Release)
-        run: dotnet publish FreeCAD-MCP-NET/FreeCAD-MCP-NET.csproj -c Release -warnaserror -o publish
+        run: dotnet publish FreeCAD-MCP-NET/FreeCAD-MCP-NET.csproj -c Release -r ${{ matrix.rid }} -warnaserror -o publish
 
       - name: Server lists its tools over stdio
-        run: python tests/server/check_tools.py publish/FreeCAD-MCP-NET.exe
+        run: python tests/server/check_tools.py publish/${{ matrix.exe }}
 
-      # The add-on goes next to the exe; SkiaSharp's 85 MB native debug symbols are not needed to run it
+      # The add-on goes next to the server; SkiaSharp's native debug symbols (85 MB on Windows) are not needed to run it
       - name: Gather the add-on
         shell: pwsh
         run: |
-          Remove-Item publish/*.pdb
+          Remove-Item publish/*.pdb -ErrorAction SilentlyContinue
           Copy-Item -Recurse addon/FreeCAD-MCP-NET publish/addon/FreeCAD-MCP-NET
           Get-ChildItem publish/addon -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
 
       - uses: actions/upload-artifact@v7
         with:
-          name: freecad-mcp-net-${{ github.sha }}
+          name: freecad-mcp-net-${{ matrix.rid }}-${{ github.sha }}
           path: publish/
           if-no-files-found: error
           retention-days: 14

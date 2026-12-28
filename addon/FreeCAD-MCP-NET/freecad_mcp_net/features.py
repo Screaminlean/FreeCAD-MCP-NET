@@ -59,7 +59,10 @@ def _extrude(kind, depth, through_all, both_directions, reverse, sketch, name, d
     else:
         feat.Length = model.number(depth, "depth", positive=True)
         size = naming.length(depth)
-    feat.Midplane = bool(both_directions)
+    if "SideType" in feat.PropertiesList:   # FreeCAD 26.x replaced Midplane with SideType
+        feat.SideType = "Symmetric" if both_directions else "One side"
+    else:
+        feat.Midplane = bool(both_directions)
     feat.Reversed = bool(reverse)
     fallback = f"{kind} {size}{' Mid-Plane' if both_directions and not through_all else ''}"
     return _finish(doc, feat, s, wanted, fallback, v0, kind)

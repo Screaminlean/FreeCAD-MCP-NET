@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 ![.NET 11](https://img.shields.io/badge/.NET-11-512BD4)
-![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6)
+![Platforms: Windows, Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-0078D6)
 ![FreeCAD 1.0+](https://img.shields.io/badge/FreeCAD-1.0%2B-CB333B)
 
 A C#/.NET MCP server for controlling FreeCAD: create and inspect parts, build dimensioned sketches and features, and read PDF drawings. It is the FreeCAD counterpart of [Solidworks-MCP-NET](https://github.com/Screaminlean/Solidworks-MCP-NET), with the same tool names, the same workflow and the same naming of features.
@@ -12,7 +12,7 @@ It has two halves:
 - **The server** (`FreeCAD-MCP-NET/`), which your MCP client starts. It speaks MCP over standard input/output and is not tied to Claude: any MCP client that supports stdio servers can use it.
 - **The add-on** (`addon/FreeCAD-MCP-NET/`), which runs inside FreeCAD and does the modelling. The server sends it one JSON request per tool call over HTTP on `127.0.0.1` only.
 
-**Tested against FreeCAD 26.3.0** (Windows): the add-on's own test builds a part through all 22 of its operations, and the server's test drives a sandbox FreeCAD over MCP through the whole workflow below. See [Automated tests](#automated-tests).
+**Tested against FreeCAD 26.3.0 on Windows 11 and on Ubuntu 24.04** (under WSL2, with the official AppImage): the add-on's own test builds a part through every one of its operations, and the server's test drives a sandbox FreeCAD over MCP through the whole workflow below. See [Automated tests](#automated-tests).
 
 ## A note from the author
 
@@ -22,14 +22,26 @@ It has two halves:
 
 ## Requirements
 
-- Windows 10/11 and FreeCAD 1.0 or newer (tested on 26.3.0)
-- .NET SDK 11 (`net11.0`) to build the server
+- FreeCAD 1.0 or newer (tested on 26.3.0), on one of:
+
+  | Platform | Status |
+  | --- | --- |
+  | Windows 10/11 (x64) | Tested |
+  | Linux (x64) | Tested on Ubuntu 24.04 with the FreeCAD AppImage |
+  | macOS (Intel and Apple Silicon) | **Requires testing**: the server builds for macOS and the add-on is plain Python, but neither has been run on a Mac yet |
+
+- .NET SDK 11 (`net11.0`) to build the server; the published server is self-contained and needs no .NET install
 - NuGet dependencies: `ModelContextProtocol` 2.4.1, `Microsoft.Extensions.Hosting` 11.0.0, `PdfPig` 0.1.16 and `PDFtoImage` 5.4.0
 - The add-on uses only FreeCAD's own Python and modules: nothing to install with pip
 
 ## Install the add-on
 
-1. Copy `addon/FreeCAD-MCP-NET` into FreeCAD's `Mod` folder (Windows: `%APPDATA%\FreeCAD\v26-3\Mod\`; in FreeCAD, `App.getUserAppDataDir()` shows the folder above `Mod`).
+1. Copy `addon/FreeCAD-MCP-NET` into FreeCAD's `Mod` folder (create `Mod` if it is not there yet):
+   - Windows: `%APPDATA%\FreeCAD\v26-3\Mod\`
+   - Linux: `~/.local/share/FreeCAD/v26-3/Mod/`
+   - macOS: `~/Library/Application Support/FreeCAD/v26-3/Mod/` (untested)
+
+   In FreeCAD's Python console, `App.getUserAppDataDir()` shows the folder that holds `Mod`.
 2. Restart FreeCAD and switch to the **MCP (.NET)** workbench.
 3. Choose **MCP > Start MCP server**. The report view shows `FreeCAD-MCP-NET 0.1.0 listening on 127.0.0.1:9890.`
    Tick **MCP > Start server with FreeCAD** to have it start every time.
@@ -41,6 +53,10 @@ Settings are FreeCAD parameters under `Mod/FreeCAD-MCP-NET` (Tools > Edit parame
 ```powershell
 dotnet publish FreeCAD-MCP-NET/FreeCAD-MCP-NET.csproj -c Release -o publish
 ```
+
+This builds for the machine you run it on. To build for another, add `-r win-x64`, `-r linux-x64` or `-r osx-arm64`. Keep the two PDF libraries (`pdfium` and `libSkiaSharp`) next to the server. On Linux and macOS the server is `publish/FreeCAD-MCP-NET` (no `.exe`); make it executable with `chmod +x publish/FreeCAD-MCP-NET`.
+
+Each push also builds the Windows and Linux servers on GitHub, with the add-on beside them: download them from the run's artifacts on the Actions tab.
 
 Claude Desktop (`%APPDATA%\Claude\claude_desktop_config.json`):
 
@@ -54,7 +70,7 @@ Claude Desktop (`%APPDATA%\Claude\claude_desktop_config.json`):
 }
 ```
 
-Claude Code: `claude mcp add freecad -- C:\path\to\FreeCAD-MCP-NET\publish\FreeCAD-MCP-NET.exe`
+Claude Code: `claude mcp add freecad -- C:\path\to\FreeCAD-MCP-NET\publish\FreeCAD-MCP-NET.exe` (on Linux, the path to `publish/FreeCAD-MCP-NET`)
 
 Use the published exe rather than `dotnet run`, which can print build output onto the MCP channel.
 
@@ -141,8 +157,10 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] The `modeling_strategy` prompt and server instructions.
 - [ ] Package a self-contained Windows executable as a Claude Desktop extension (`.mcpb`) and a skill plugin.
 - [ ] Install the add-on from FreeCAD's Addon Manager.
-- [ ] Build and release workflows on GitHub, with the version set in one place.
-- [ ] Linux and macOS: the add-on is plain Python, but the server is only built and tested for Windows so far.
+- [x] A build workflow on GitHub: builds and checks the server and the add-on on Windows and Linux on every push.
+- [ ] A release workflow, with the version set in one place.
+- [x] Windows and Linux: built on every push, and tested end to end against FreeCAD 26.3 on both.
+- [ ] macOS: builds, but requires testing on a Mac (and signing, so macOS lets a downloaded server run).
 
 ## Tools (23)
 
@@ -178,7 +196,7 @@ All lengths are millimetres and all angles degrees. Replies are `[SUCCESS] messa
 
 ## Automated tests
 
-Both tests start their own throwaway FreeCAD on port 9891 with a private profile, so your own FreeCAD session and settings are not touched. FreeCAD's bundled Python runs them:
+Both tests start their own throwaway FreeCAD on port 9891 with a private profile, so your own FreeCAD session and settings are not touched. They need only Python 3.10 or newer; on Windows, FreeCAD's bundled Python runs them:
 
 ```powershell
 & "C:\Program Files\FreeCAD 26.3\bin\python.exe" tests\addon\start_sandbox.py
@@ -186,7 +204,15 @@ Both tests start their own throwaway FreeCAD on port 9891 with a private profile
 & "C:\Program Files\FreeCAD 26.3\bin\python.exe" tests\server\test_server.py publish\FreeCAD-MCP-NET.exe
 ```
 
-Close the sandbox FreeCAD afterwards (the launcher prints its process id).
+On Linux, give the launcher the FreeCAD AppImage (or `freecad` executable):
+
+```bash
+python3 tests/addon/start_sandbox.py ~/apps/FreeCAD_26.3-Linux-x86_64.AppImage > sandbox.log 2>&1
+python3 tests/addon/test_addon.py
+python3 tests/server/test_server.py publish/FreeCAD-MCP-NET
+```
+
+Send the launcher's output to a file as shown: the sandbox FreeCAD keeps the launcher's output open, so piping it into another command waits until FreeCAD closes. Close the sandbox FreeCAD afterwards (the launcher prints its process id). Under WSL, the sandbox is also closed when the WSL command that started it ends, so run all three in one shell session.
 
 ## Acknowledgements
 

@@ -158,6 +158,23 @@ for ext in (".step", ".stl"):
     check(f"export_model will not overwrite {ext} unasked", not r["ok"] and "overwrite" in r["error"]["message"], r)
     os.remove(out)
 ok("close_document", document=doc)
+
+# --- both_directions: symmetric about the sketch plane -------------------------------------------------------------
+sym = ok("new_document", name="Symmetric Test")["document"]
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 10, "y2": 10}])
+p = ok("pad", depth=20, both_directions=True)
+check("both-ways pad default name", p["feature"] == "Pad 20mm Mid-Plane", p)
+bb = ok("get_model_summary")["bodies"][0]["bounding_box"]
+check("both-ways pad runs 10 mm each side of the sketch", bb["min"][2] == -10 and bb["max"][2] == 10 and abs(p["volume_after"] - 2000) < 1e-6, bb)
+ok("create_sketch", plane="XZ")   # cuts across the pad, centred on y = 0
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 2, "y1": -2, "x2": 8, "y2": 2}])
+c = ok("pocket", depth=4, both_directions=True)
+check("both-ways pocket default name", c["feature"] == "Pocket 4mm Mid-Plane", c)
+# The XZ sketch is at y = 0, below the pad's 0..10 in y, so a 4 mm both-ways cut reaches y = 2: 6 x 4 x 2 removed
+check("both-ways pocket cuts 2 mm each side of its sketch", abs(c["volume_change"] + 6 * 4 * 2) < 1e-6, c)
+ok("close_document", document=sym)
+
 o = ok("open_document", path=path)
 check("the saved file opens again with its names", any(x["name"] == "Vent" for x in ok("list_features", document=o["document"])["features"]))
 ok("close_document", document=o["document"])
