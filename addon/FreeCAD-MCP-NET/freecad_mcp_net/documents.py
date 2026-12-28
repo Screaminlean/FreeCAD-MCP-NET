@@ -5,7 +5,7 @@ import sys
 
 import FreeCAD as App
 
-from .registry import ADDON_VERSION, PROTOCOL_VERSION, OpError, describe, op
+from .registry import ADDON_VERSION, PROTOCOL_VERSION, OpError, describe, op, remembered
 
 
 def gui_up():
@@ -51,10 +51,13 @@ def ping():
 
 @op("status")
 def status():
-    return {
+    from . import resources
+
+    process, warning = resources.usage()
+    return {"freecad_process": process, "warning": warning,
         "addon": "FreeCAD-MCP-NET", "addon_version": ADDON_VERSION, "protocol": PROTOCOL_VERSION,
         "freecad_version": ".".join(App.Version()[:3]), "python": sys.version.split()[0], "gui": gui_up(),
-        "documents": [info(d) for d in App.listDocuments().values()],
+        "documents": [info(d) for d in App.listDocuments().values()], "remembered_documents": remembered(),
         "operations": describe(),
     }
 

@@ -479,9 +479,21 @@ ok("create_checkpoint", name="first")
 di = ok("get_document_info")
 check("get_document_info: a body with no material, and a checkpoint", di["no_material"] == ["Body"] and di["total_mass_kg"] is None
       and di["bodies"][0]["material"] is None and di["checkpoints"] == ["first"], di)
+proc = di["freecad_process"]
+check("get_document_info reports FreeCAD's memory", proc["memory_mb"] > 50 and proc["computer_memory_mb"] > proc["memory_mb"]
+      and 0 < proc["memory_share"] < 1 and proc["handles"] > 0, proc)
+st = ok("status")
+check("status reports FreeCAD's memory, with no warning at this level", st["freecad_process"]["memory_mb"] > 50
+      and (st["warning"] is None) == (st["freecad_process"]["memory_share"] <= 0.5), st["freecad_process"])
+open_now = len(ok("list_documents"))
+check("the add-on remembers steps for open documents only", ok("status")["remembered_documents"] <= open_now)
 r = call("get_document_info", document="Nowhere")
 check("get_document_info refuses an unknown document", not r["ok"] and "No document named" in r["error"]["message"], r)
 ok("close_document", document=ed)
+check("...and forgets a document once it is closed", ok("status")["remembered_documents"] <= open_now - 1)
+re_ = ok("new_document", name="Empty Info")["document"]
+check("a new document with a closed one's name starts with no checkpoints", ok("list_checkpoints")["checkpoints"] == [])
+ok("close_document", document=re_)
 
 # --- reference planes -------------------------------------------------------------------------------------------------------
 rp = ok("new_document", name="Plane Test")["document"]

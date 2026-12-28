@@ -15,6 +15,7 @@ from . import registry
 from .registry import OpError, op
 
 _CHECKPOINTS = {}   # (document Name, id) -> checkpoints in the order they were made
+registry._PER_DOCUMENT.append(_CHECKPOINTS)
 
 
 def _list(doc):

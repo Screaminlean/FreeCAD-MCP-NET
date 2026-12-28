@@ -33,6 +33,26 @@ def _key(doc):
     return doc.Name, id(doc)
 
 
+_PER_DOCUMENT = [_STEPS, _RECORDED]   # tables keyed by _key; checkpoints.py adds its own
+
+
+def remembered():
+    """How many documents the add-on holds undo steps or checkpoints for: the open ones at most."""
+    return len({k for table in _PER_DOCUMENT for k in table})
+
+
+def forget_closed():
+    """Drops what the add-on remembers about documents that are no longer open, however they were closed. A closed
+    document's key could otherwise be reused by a new document with the same name at the same address, which would then
+    inherit its undo steps and checkpoints."""
+    import FreeCAD as App
+
+    open_keys = {_key(d) for d in App.listDocuments().values()}
+    for table in _PER_DOCUMENT:
+        for k in [k for k in table if k not in open_keys]:
+            del table[k]
+
+
 def last_step(doc):
     """The number of the last undo step the add-on made in this document (0 for none)."""
     return _STEPS.get(_key(doc), 0)
@@ -111,6 +131,7 @@ def run(method, params):
         raise OpError("params must be an object of named values")
     from . import units
 
+    forget_closed()
     params = dict(params)
     unit = units.parse(params.pop("unit", None))
     try:
