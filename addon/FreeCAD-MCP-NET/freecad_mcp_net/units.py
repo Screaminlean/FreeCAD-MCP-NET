@@ -55,6 +55,11 @@ def from_mm(v):
     return v / _FACTOR[_current]
 
 
+def to_mm(v):
+    """A length in the unit of the call in progress, in mm: for values whose kind only the operation knows."""
+    return v * _FACTOR[_current]
+
+
 def _round(v):
     return float(f"{v:.12g}") + 0.0
 

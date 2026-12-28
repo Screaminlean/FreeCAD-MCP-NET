@@ -717,6 +717,71 @@ r = call("loft", profiles=["Sketch002", "Sketch003"], closed=True)
 check("loft refuses closed with 2 profiles", not r["ok"] and "at least 3" in r["error"]["message"], r)
 ok("close_document", document=lf)
 
+# --- editing sketches and dimensions ---------------------------------------------------------------------------------------------
+dm = ok("new_document", name="Dimension Test")["document"]
+ok("create_sketch", plane="XY", name="Plate Sketch")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 40, "y2": 20}, {"type": "circle", "x": 10, "y": 10, "radius": 3}])
+ok("pad", depth=10)
+hole = math.pi * 9 * 10
+ld = ok("list_dimensions", feature="Pad 10mm")
+by = {(d["kind"], d["value"]): d for d in ld["dimensions"]}
+width, height, dia = by.get(("horizontal", 40)), by.get(("vertical", 20)), by.get(("diameter", 6))
+check("list_dimensions for a pad: its depth and its sketch's sizes", ld["count"] == 6 and ("depth", 10) in by
+      and width and height and dia and by[("depth", 10)]["name"] == "Depth@Pad 10mm", ld)
+check("a dimension names its sketch and says what it measures", width and width["name"].endswith("@Plate Sketch")
+      and width["measures"].startswith("horizontal") and width["unit"] == "mm" and width["driving"], width)
+check("the circle's diameter is measured at its centre", dia and dia["points"] == [[10, 10]], dia)
+check("list_dimensions with no feature lists them all", ok("list_dimensions")["count"] == 6)
+
+sd = ok("set_dimensions", changes=[{"name": width["name"], "value": 50}])
+check("set_dimensions changes the sketch and the part follows", abs(sd["volume_after"] - (10000 - hole)) < 1e-3
+      and sd["changed"][0]["before"] == 40 and sd["changed"][0]["after"] == 50 and sd["sketches"][0]["definition"] == "fully_defined", sd)
+sd = ok("set_dimensions", changes=[{"name": "Depth@Pad 10mm", "value": 12}])
+check("a feature dimension renames its default-named feature", abs(sd["volume_after"] - (12000 - hole * 1.2)) < 1e-3
+      and any("Pad 12mm" in n for n in sd.get("notes", [])) and any(f["name"] == "Pad 12mm" for f in ok("list_features")["features"]), sd)
+sd = ok("set_dimensions", changes=[{"name": width["name"], "value": 4.5}, {"name": height["name"], "value": 2.5}], unit="cm")
+check("set_dimensions in cm, two at once", abs(sd["volume_after"] - (45 * 25 * 12 - hole * 1.2) / 1000) < 1e-6 and sd["unit"] == "cm", sd)
+inch = {d["name"]: d for d in ok("list_dimensions", feature="Plate Sketch", unit="inch")["dimensions"]}
+check("list_dimensions in inches", abs(inch[width["name"]]["value"] - 45 / 25.4) < 1e-6 and inch[width["name"]]["unit"] == "in", inch)
+
+before = ok("get_model_summary")["total_volume"]
+r = call("set_dimensions", changes=[{"name": dia["name"], "value": 0}])
+check("a diameter of 0 is refused", not r["ok"] and "more than 0" in r["error"]["message"], r)
+r = call("set_dimensions", changes=[{"name": "D99@Plate Sketch", "value": 5}])
+check("an unknown dimension is refused, naming the sketch's", not r["ok"] and width["name"] in r["error"]["message"], r)
+r = call("set_dimensions", changes=[{"name": width["name"], "value": 30}, {"name": width["name"], "value": 31}])
+check("a dimension listed twice is refused", not r["ok"] and "twice" in r["error"]["message"], r)
+r = call("set_dimensions", changes=[{"name": width["name"], "value": 30}, {"name": dia["name"], "value": 40}])
+check("a change that makes outlines cross is undone, all of it", not r["ok"] and "cross" in r["error"]["message"] and abs(ok("get_model_summary")["total_volume"] - before) < 1e-6
+      and {d["name"]: d["value"] for d in ok("list_dimensions")["dimensions"]}[width["name"]] == 45, r)
+
+es = ok("edit_sketch", sketch="Plate Sketch")
+check("edit_sketch lists the shapes, dimensions and users", len(es["shapes"]) == 5 and es["shapes"][4]["type"] == "circle"
+      and es["shapes"][4]["center"] == [10, 10] and es["shapes"][0]["type"] == "line" and es["used_by"] == ["Pad 12mm"]
+      and len(es["dimensions"]) == 5 and es["attached_to"], es)
+r = call("edit_sketch", sketch="Plate Sketch", remove=[1])
+check("removing a side of the profile is undone", not r["ok"] and len(ok("edit_sketch", sketch="Plate Sketch")["shapes"]) == 5, r)
+r = call("edit_sketch", sketch="Plate Sketch", remove=[1, 2, 3, 4, 5])
+check("emptying a used sketch is refused", not r["ok"] and "empty" in r["error"]["message"], r)
+r = call("edit_sketch", sketch="Plate Sketch", remove=[9])
+check("a shape number out of range is refused", not r["ok"] and "1 to 5" in r["error"]["message"], r)
+es = ok("edit_sketch", sketch="Plate Sketch", remove=[5])
+check("removing the circle fills the hole", es["removed"] == ["circle 5"] and len(es["shapes"]) == 4
+      and abs(es["volume_change"] - hole * 1.2) < 1e-3 and es["definition"] == "fully_defined", es)
+ok("draw_shapes", sketch="Plate Sketch", shapes=[{"type": "circle", "x": 30, "y": 12, "radius": 2}])
+check("draw_shapes adds to an existing sketch", abs(ok("get_model_summary")["total_volume"] - (45 * 25 * 12 - math.pi * 4 * 12)) < 1e-3)
+
+ok("create_sketch", plane="XZ", name="Arc Sketch")
+ok("draw_shapes", shapes=[{"type": "arc", "cx": 0, "cy": 0, "radius": 5, "start_angle": 0, "end_angle": 90}])
+sweep = next(d for d in ok("list_dimensions", feature="Arc Sketch")["dimensions"] if d["kind"] == "angle")
+check("an arc's sweep is an angle in degrees", abs(sweep["value"] - 90) < 1e-6 and sweep["unit"] == "deg"
+      and sweep["measures"].startswith("sweep"), sweep)
+r = call("set_dimensions", changes=[{"name": sweep["name"], "value": 400}])
+check("an arc sweep over 360 is refused", not r["ok"] and "360" in r["error"]["message"], r)
+sd = ok("set_dimensions", changes=[{"name": sweep["name"], "value": 120}])
+check("an arc sweep changes", sd["changed"][0]["after"] == 120 and sd["changed"][0]["unit"] == "deg", sd)
+ok("close_document", document=dm)
+
 o = ok("open_document", path=path)
 check("the saved file opens again with its names", any(x["name"] == "Vent" for x in ok("list_features", document=o["document"])["features"]))
 ok("close_document", document=o["document"])

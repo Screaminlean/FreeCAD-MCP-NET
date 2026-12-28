@@ -43,6 +43,11 @@ public static class ModelingPrompt
         A tool call that fails leaves the part as it was: nothing half-built is left behind. Read the error, fix the input and retry.
         `undo` takes back the last successful change.
 
+        ## Changing sizes
+        To change a size, do not rebuild: `list_dimensions` (for the feature or sketch) names every dimension and says what it
+        measures, then `set_dimensions` changes one or more at once. `edit_sketch` shows a sketch's shapes, numbered, and removes
+        shapes; add to an existing sketch with `draw_shapes` and its name.
+
         ## From a PDF drawing
         `read_pdf` with the absolute path returns each page's text and image. Read every dimension before modelling; ask the
         user about anything the drawing leaves unclear rather than guessing.

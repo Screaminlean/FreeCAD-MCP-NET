@@ -66,8 +66,8 @@ expected = {"get_freecad_info", "create_new_part", "open_document", "save_docume
             "linear_pattern", "circular_pattern", "mirror_features",
             "list_materials", "set_material", "create_plane",
             "create_checkpoint", "list_checkpoints", "rollback_to_checkpoint", "delete_checkpoint",
-            "sweep", "loft", "set_units", "get_document_info"}
-check("all 43 tools are listed", set(names) == expected, set(names) ^ expected)
+            "sweep", "loft", "set_units", "get_document_info", "edit_sketch", "list_dimensions", "set_dimensions"}
+check("all 46 tools are listed", set(names) == expected, set(names) ^ expected)
 check("the modelling prompt is listed", any(p["name"] == "modeling_strategy" for p in rpc("prompts/list")["prompts"]))
 
 text, info = ok("get_freecad_info")
@@ -102,6 +102,14 @@ check("get_feature_parameters over MCP", fp["end_condition"] == "through_all", f
 text, s = ok("suppress_features", features=["Mounting Holes"])
 check("suppress_features over MCP", text.startswith("[SUCCESS] Suppressed Mounting Holes") and abs(s["volume_after"] - 18000) < 1e-6, text)
 ok("suppress_features", features=["Mounting Holes"], suppress=False)
+text, ld = ok("list_dimensions", feature="Base Profile")
+width = next(d["name"] for d in ld["dimensions"] if d["kind"] == "horizontal" and d["value"] == 60)
+check("list_dimensions over MCP", f"{width} = 60 mm" in text, text)
+text, sd = ok("set_dimensions", changes=[{"name": width, "value": 70}])
+check("set_dimensions over MCP", "60 -> 70 mm" in text and abs(sd["volume_after"] - (21000 - 2 * math.pi * 6.25 * 10)) < 1e-3, text)
+text, es = ok("edit_sketch", sketch="Base Profile")
+check("edit_sketch over MCP", "4 shape(s), 2 dimension(s), fully defined; used by Plate" in text, text)
+ok("set_dimensions", changes=[{"name": width, "value": 60}])
 ok("edit_extrude", feature="Plate", depth=8)   # back to 8 mm: the fillet below picks the edges at z = 8
 _, g = ok("get_geometry", include_faces=False)
 top = [e["point"] for e in g["edges"] if e["type"] == "Line" and e["start"][2] == 8 and e["end"][2] == 8 and e["length"] == 60]

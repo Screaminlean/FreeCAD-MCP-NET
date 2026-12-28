@@ -68,4 +68,73 @@ public sealed class SketchTools(FreeCadSession fc)
         var loose = r.Items("not_fully_defined").Select(s => s.GetString()).ToList();
         return (loose.Count == 0 ? "Every sketch is fully defined." : $"Not fully defined: {string.Join(", ", loose)}.", r);
     });
+
+    /// <summary>MCP tool <c>edit_sketch</c>.</summary>
+    [McpServerTool(Name = "edit_sketch"), Description(
+        "Look into an existing sketch, or take shapes out of it. The reply lists its shapes numbered from 1 (type, construction, and " +
+        "points in sketch coordinates: a line's start and end, a circle's center and radius, an arc's center, radius, start, end and " +
+        "sweep), its dimensions (names for set_dimensions), what it is attached to, which features use it and how well defined it is. " +
+        "With remove, those shapes are deleted along with their constraints; the shapes after them are numbered down, so use the new " +
+        "reply's numbers next time. Add shapes to it with draw_shapes and this sketch's name; change sizes with set_dimensions. " +
+        "A removal that leaves a feature unable to build is undone and the call fails.")]
+    public Task<string> Edit(
+        [Description("Sketch name from list_features, e.g. Base Outline or Vent Sketch")] string sketch,
+        [Description("Shape numbers to delete, from this tool's last reply, e.g. [3, 4]")] int[]? remove = null,
+        [Description(Docs.Unit)] string? unit = null,
+        [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
+    {
+        var r = await fc.Call("edit_sketch", new { sketch, remove, document, unit });
+        var count = r.Items("shapes").Count();
+        var used = r.Items("used_by").Select(x => x.GetString()).ToList();
+        var removed = r.Items("removed").Select(x => x.GetString()).ToList();
+        var text = removed.Count > 0 ? $"Removed {string.Join(", ", removed)} from '{r.Str("sketch")}'. " : $"'{r.Str("sketch")}': ";
+        text += $"{count} shape(s), {r.Items("dimensions").Count()} dimension(s), {r.Str("definition")?.Replace('_', ' ')}" +
+                $"{(used.Count > 0 ? $"; used by {string.Join(", ", used)}" : "; not used by any feature")}.";
+        if (removed.Count > 0)
+            text += $" Volume {r.Num("volume_before"):0.###} -> {r.Num("volume_after"):0.###} {r.Unit()}³.";
+        return (text + r.Notes(), r);
+    });
+
+    /// <summary>MCP tool <c>list_dimensions</c>.</summary>
+    [McpServerTool(Name = "list_dimensions"), Description(
+        "List the dimensions that size the part, or one feature's or sketch's. Each has a name to pass to set_dimensions, its kind " +
+        "(horizontal, vertical, distance, diameter, radius, angle, depth), its value (lengths in the length unit, angles in degrees), " +
+        "what it measures in words (\"horizontal distance from the sketch origin to the start of line 1\") and the sketch points it " +
+        "measures between. Sketch dimensions are named D1@<sketch>, D2@<sketch> ... in order, or by the name given to them in FreeCAD's " +
+        "sketcher. Feature dimensions are named after what they set: Depth@Pad 10mm, Angle@Revolve 360°, Radius@Fillet R2mm, " +
+        "Distance@Chamfer 1mm. A feature also lists the dimensions of the sketches it is built from. Only driving dimensions can be changed.")]
+    public Task<string> ListDimensions(
+        [Description("Only this feature's or sketch's dimensions, e.g. Pad 10mm or Base Outline. Omit for all.")] string? feature = null,
+        [Description(Docs.Unit)] string? unit = null,
+        [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
+    {
+        var r = await fc.Call("list_dimensions", new { feature, document, unit });
+        var rows = r.Items("dimensions").Select(d => $"{d.Str("name")} = {d.Num("value"):0.######} {d.Str("unit")}").ToList();
+        var head = $"{rows.Count} dimension(s){(feature is null ? "" : $" for {r.Str("feature")}")}";
+        return (rows.Count == 0 ? head + "." : $"{head}: {string.Join("; ", rows)}.", r);
+    });
+
+    /// <summary>MCP tool <c>set_dimensions</c>.</summary>
+    [McpServerTool(Name = "set_dimensions"), Description(
+        "Change one or more dimensions by name (from list_dimensions or edit_sketch), then solve the sketches and rebuild the part once. " +
+        "Lengths are in the length unit, angles in degrees. Every change is checked first: a reference (driven) dimension, a diameter, " +
+        "radius, distance or depth of 0 or less, an arc sweep outside 0-360, or a name listed twice is refused before anything changes. " +
+        "A horizontal or vertical distance measured from the sketch origin may be negative (the point is on the other side). If a sketch " +
+        "cannot solve with the new sizes, or the rebuild puts any feature into error (a hole moved off the part, a fillet too big), " +
+        "every change of the call is undone and the call fails. The reply has each value before and after, the sketches' definition and " +
+        "the volume change." + EditTools.Renames)]
+    public Task<string> SetDimensions(
+        [Description("The changes, 1-100: each {\"name\": \"D2@Base Outline\", \"value\": 45}")] DimensionChange[] changes,
+        [Description(Docs.Unit)] string? unit = null,
+        [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
+    {
+        var r = await fc.Call("set_dimensions", new { changes, document, unit });
+        var done = r.Items("changed").Select(c => $"{c.Str("dimension")} {c.Num("before"):0.######} -> {c.Num("after"):0.######} {c.Str("unit")}").ToList();
+        return ($"Changed {string.Join("; ", done)}; {EditTools.Volumes(r)}{r.Notes()}", r);
+    });
 }
+
+/// <summary>One change for <c>set_dimensions</c>.</summary>
+public sealed record DimensionChange(
+    [property: Description("Dimension name from list_dimensions, e.g. D2@Base Outline or Depth@Pad 10mm")] string name,
+    [property: Description("New value: a length in the length unit, or an angle in degrees")] double value);
