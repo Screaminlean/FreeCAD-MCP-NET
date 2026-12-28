@@ -229,6 +229,12 @@ python3 tests/server/test_server.py publish/FreeCAD-MCP-NET
 
 Send the launcher's output to a file as shown: the sandbox FreeCAD keeps the launcher's output open, so piping it into another command waits until FreeCAD closes. Close the sandbox FreeCAD afterwards (the launcher prints its process id). Under WSL, the sandbox is also closed when the WSL command that started it ends, so run all three in one shell session.
 
+## Contributing, security and privacy
+
+- [CONTRIBUTING.md](CONTRIBUTING.md): building, how the server and add-on fit together, adding a tool, and testing before a pull request.
+- [SECURITY.md](SECURITY.md): what a connected MCP client can do, how the add-on limits who can reach it, and how to report a vulnerability privately.
+- [PRIVACY.md](PRIVACY.md): what is sent to the MCP client, and the local files and logs the server and add-on leave.
+
 ## Acknowledgements
 
 Thanks to [neka-nat/freecad-mcp](https://github.com/neka-nat/freecad-mcp), whose FreeCAD MCP server gave me the idea for this project. FreeCAD-MCP-NET is a separate, independent implementation and shares no code with it.
