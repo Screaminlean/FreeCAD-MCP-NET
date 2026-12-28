@@ -10,6 +10,37 @@ from . import documents, model, naming
 from .registry import OpError, op
 
 
+def symmetric(feat):
+    """Whether a pad or pocket runs half each way from its sketch."""
+    if "SideType" in feat.PropertiesList:   # FreeCAD 26.x replaced Midplane with SideType
+        return feat.SideType == "Symmetric"
+    return bool(getattr(feat, "Midplane", False))
+
+
+def set_symmetric(feat, on):
+    if "SideType" in feat.PropertiesList:
+        feat.SideType = "Symmetric" if on else "One side"
+    else:
+        feat.Midplane = bool(on)
+
+
+def default_name(feat):
+    """The name the add-on gives a feature made without one, from its current settings ("Pad 10mm", "Fillet R2mm"),
+    or None for a kind of feature it does not name."""
+    kind = feat.TypeId.split("::")[-1]
+    if kind in ("Pad", "Pocket"):
+        size = {"ThroughAll": "Through All", "UpToFirst": "Up To Next", "UpToLast": "Up To Last",
+                "UpToFace": "Up To Face"}.get(feat.Type)
+        if size is not None:
+            return f"{kind} {size}"
+        return f"{kind} {naming.length(feat.Length.Value)}{' Mid-Plane' if symmetric(feat) else ''}"
+    if kind == "Fillet":
+        return f"Fillet R{naming.length(feat.Radius.Value)}"
+    if kind == "Chamfer":
+        return f"Chamfer {naming.length(feat.Size.Value)}"
+    return None
+
+
 def _profile(doc, sketch):
     s = model.sketch(doc, sketch, unused=sketch is None)
     used = model.users(s)
@@ -55,17 +86,11 @@ def _extrude(kind, depth, through_all, both_directions, reverse, sketch, name, d
     feat.Profile = s
     if through_all:
         feat.Type = "ThroughAll"
-        size = "Through All"
     else:
         feat.Length = model.number(depth, "depth", positive=True)
-        size = naming.length(depth)
-    if "SideType" in feat.PropertiesList:   # FreeCAD 26.x replaced Midplane with SideType
-        feat.SideType = "Symmetric" if both_directions else "One side"
-    else:
-        feat.Midplane = bool(both_directions)
+    set_symmetric(feat, both_directions)
     feat.Reversed = bool(reverse)
-    fallback = f"{kind} {size}{' Mid-Plane' if both_directions and not through_all else ''}"
-    return _finish(doc, feat, s, wanted, fallback, v0, kind)
+    return _finish(doc, feat, s, wanted, default_name(feat), v0, kind)
 
 
 @op("pad", modifies=True)
@@ -81,7 +106,7 @@ def pocket(depth=10, through_all=False, both_directions=False, reverse=False, sk
     return _extrude("Pocket", depth, bool(through_all), both_directions, reverse, sketch, name, document)
 
 
-def _dress_up(kind, edges, size_prop, size, fallback, name, document):
+def _dress_up(kind, edges, size_prop, size, name, document):
     doc = documents.find(document)
     wanted = naming.check(doc, name)
     b = model.body(doc)
@@ -101,7 +126,7 @@ def _dress_up(kind, edges, size_prop, size, fallback, name, document):
     feat = b.newObject(f"PartDesign::{kind}", kind)
     feat.Base = (base, names)
     setattr(feat, size_prop, size)
-    reply = _finish(doc, feat, None, wanted, fallback, v0, kind)
+    reply = _finish(doc, feat, None, wanted, default_name(feat), v0, kind)
     reply["edges"] = len(names)
     return reply
 
@@ -110,14 +135,14 @@ def _dress_up(kind, edges, size_prop, size, fallback, name, document):
 def fillet(edges, radius=2, name=None, document=None):
     """Rounds the edges that the points [x, y, z] lie on."""
     r = model.number(radius, "radius", positive=True)
-    return _dress_up("Fillet", edges, "Radius", r, f"Fillet R{naming.length(r)}", name, document)
+    return _dress_up("Fillet", edges, "Radius", r, name, document)
 
 
 @op("chamfer", modifies=True)
 def chamfer(edges, distance=2, name=None, document=None):
     """Bevels the edges that the points [x, y, z] lie on, ``distance`` mm each way."""
     d = model.number(distance, "distance", positive=True)
-    return _dress_up("Chamfer", edges, "Size", d, f"Chamfer {naming.length(d)}", name, document)
+    return _dress_up("Chamfer", edges, "Size", d, name, document)
 
 
 @op("list_features")
@@ -130,7 +155,10 @@ def list_features(document=None):
             if o.TypeId.startswith("App::Origin"):
                 continue
             entry = {"name": o.Label, "internal_name": o.Name, "type": o.TypeId.split("::")[-1], "body": b.Label,
-                     "in_error": "Invalid" in o.State, "tip": o is b.Tip}
+                     "in_error": "Invalid" in o.State and not model.inactive(o),
+                     "suppressed": bool(getattr(o, "Suppressed", False)), "tip": o is b.Tip}
+            if o.TypeId == "Sketcher::SketchObject" and model.inactive(o):
+                entry["inactive"] = True   # every feature using it is suppressed
             if o.TypeId == "Sketcher::SketchObject":
                 entry["definition"] = model.definition(o)["definition"]
             out.append(entry)

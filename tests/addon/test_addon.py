@@ -175,6 +175,68 @@ check("both-ways pocket default name", c["feature"] == "Pocket 4mm Mid-Plane", c
 check("both-ways pocket cuts 2 mm each side of its sketch", abs(c["volume_change"] + 6 * 4 * 2) < 1e-6, c)
 ok("close_document", document=sym)
 
+# --- editing and suppressing features ---------------------------------------------------------------------------------
+ed = ok("new_document", name="Edit Test")["document"]
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 30, "y2": 20}])
+ok("pad", depth=10)
+e = ok("edit_extrude", feature="Pad 10mm", depth=25)
+check("edit_extrude depth: volume and default name follow", e["feature"] == "Pad 25mm" and abs(e["volume_after"] - 15000) < 1e-6, e)
+e = ok("edit_extrude", feature="Pad 25mm", end_condition="mid_plane")
+bb = ok("get_model_summary")["bodies"][0]["bounding_box"]
+check("edit_extrude mid_plane runs half each way", e["feature"] == "Pad 25mm Mid-Plane" and bb["min"][2] == -12.5 and bb["max"][2] == 12.5, (e, bb))
+e = ok("edit_extrude", feature="Pad 25mm Mid-Plane", end_condition="blind", depth=10)
+check("edit_extrude back to blind", e["feature"] == "Pad 10mm" and e["before"]["end_condition"] == "mid_plane" and e["after"]["end_condition"] == "blind", e)
+ok("rename_feature", feature="Pad 10mm", name="Base")
+e = ok("edit_extrude", feature="Base", depth=12)
+check("a name you gave is kept on edit", e["feature"] == "Base" and abs(e["volume_after"] - 7200) < 1e-6, e)
+r = call("edit_extrude", feature="Base", end_condition="through_all")
+check("through_all is refused for an extrude", not r["ok"] and "cuts" in r["error"]["message"], r)
+r = call("edit_extrude", feature="Base", depth=-3)
+check("a bad depth is refused and leaves the pad alone", not r["ok"] and ok("get_feature_parameters", feature="Base")["depth"] == 12, r)
+
+sk = ok("create_sketch_on_face", point=[15, 10, 12])
+x, y = sketch_xy(sk["orientation"], [15, 10, 12])
+ok("draw_shapes", shapes=[{"type": "circle", "x": x, "y": y, "radius": 3}])
+c = ok("pocket", depth=4)
+hole = math.pi * 9
+check("pocket default name", c["feature"] == "Pocket 4mm" and abs(c["volume_change"] + hole * 4) < 1e-3, c)
+e = ok("edit_extrude", feature="Pocket 4mm", end_condition="through_all")
+check("edit_extrude to through_all", e["feature"] == "Pocket Through All" and abs(e["volume_after"] - (7200 - hole * 12)) < 1e-3, e)
+e = ok("edit_extrude", feature="Pocket Through All", end_condition="up_to_surface", up_to_face=[5, 5, 0])
+check("edit_extrude up_to_surface (the bottom face)", e["feature"] == "Pocket Up To Face" and abs(e["volume_after"] - (7200 - hole * 12)) < 1e-3
+      and e["after"]["up_to_face"][2] == 0, e)
+r = call("edit_extrude", feature="Pocket Up To Face", end_condition="up_to_surface", up_to_face=[500, 5, 0])
+check("an up_to_face point off the part is refused", not r["ok"] and "No face" in r["error"]["message"], r)
+
+g = ok("get_geometry", include_faces=False)
+corners = [e["point"] for e in g["edges"] if e["type"] == "Line" and abs(e["start"][2] - e["end"][2]) > 11
+           and e["point"][0] in (0, 30) and e["point"][1] in (0, 20)]
+f = ok("fillet", edges=corners[:2], radius=2)
+fp = ok("get_feature_parameters", feature=f["feature"])
+check("get_feature_parameters lists the fillet's edges and radius", len(fp["edges"]) == 2 and fp["radius"] == 2, fp)
+e = ok("edit_fillet_edges", feature="Fillet R2mm", remove=[fp["edges"][0]["point"]], radius=3)
+check("edit_fillet_edges remove + radius", e["feature"] == "Fillet R3mm" and len(e["after"]["edges"]) == 1, e)
+r = call("edit_fillet_edges", feature="Fillet R3mm", remove=[e["after"]["edges"][0]["point"]])
+check("removing the last edge is refused", not r["ok"] and "no edges" in r["error"]["message"], r)
+e = ok("edit_fillet_edges", feature="Fillet R3mm", add=[corners[2]])
+check("edit_fillet_edges add", len(e["after"]["edges"]) == 2 and e["volume_change"] < 0, e)
+r = call("edit_fillet_edges", feature="Fillet R3mm", distance=1)
+check("distance is refused for a fillet", not r["ok"] and "radius" in r["error"]["message"], r)
+
+full = ok("get_model_summary")["total_volume"]
+s = ok("suppress_features", features=["Fillet R3mm"])
+check("suppress a fillet", s["changed"] == ["Fillet R3mm"] and s["volume_change"] > 0 and not s["also_suppressed"], s)
+check("list_features shows it suppressed", any(x["name"] == "Fillet R3mm" and x["suppressed"] for x in ok("list_features")["features"]))
+ok("suppress_features", features=["Fillet R3mm"], suppress=False)
+check("unsuppress restores the volume", abs(ok("get_model_summary")["total_volume"] - full) < 1e-6)
+s = ok("suppress_features", features=["Base"])
+check("suppressing the base also suppresses what is built on it", "Base" in s["changed"] and "Pocket Up To Face" in s["also_suppressed"], s)
+check("...and nothing is left in error", not any(x["in_error"] for x in ok("list_features")["features"]))
+s = ok("suppress_features", features=["Base"] + s["also_suppressed"], suppress=False)
+check("unsuppressing them all brings the part back", abs(s["volume_after"] - full) < 1e-6 and s["suppressed_now"] == [], s)
+ok("close_document", document=ed)
+
 o = ok("open_document", path=path)
 check("the saved file opens again with its names", any(x["name"] == "Vent" for x in ok("list_features", document=o["document"])["features"]))
 ok("close_document", document=o["document"])

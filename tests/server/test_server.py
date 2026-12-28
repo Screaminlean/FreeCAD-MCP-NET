@@ -61,8 +61,9 @@ print("tools:", ", ".join(names))
 expected = {"get_freecad_info", "create_new_part", "open_document", "save_document", "close_document", "list_open_documents",
             "set_active_document", "create_sketch", "create_sketch_on_face", "draw_shapes", "check_sketches", "extrude_sketch",
             "cut_extrude", "fillet_edges", "chamfer_edges", "list_features", "rename_feature", "undo", "get_geometry",
-            "get_model_summary", "get_view", "export_model", "read_pdf"}
-check("all 23 tools are listed", set(names) == expected, set(names) ^ expected)
+            "get_model_summary", "get_view", "export_model", "read_pdf",
+            "get_feature_parameters", "edit_extrude", "edit_fillet_edges", "suppress_features"}
+check("all 27 tools are listed", set(names) == expected, set(names) ^ expected)
 check("the modelling prompt is listed", any(p["name"] == "modeling_strategy" for p in rpc("prompts/list")["prompts"]))
 
 text, _ = ok("get_freecad_info")
@@ -89,6 +90,14 @@ check("cut_extrude names the feature and its sketch", c["feature"] == "Mounting 
 check("cut removed two holes", abs(c["volume_change"] + 2 * math.pi * 2.5 ** 2 * 8) < 1e-3, c)
 err, content = tool("cut_extrude", depth=5)
 check("a cut with no unused sketch is an MCP error", err and "No unused sketch" in content[0]["text"], content)
+text, e = ok("edit_extrude", feature="Plate", depth=10)
+check("edit_extrude over MCP keeps a given name", e["feature"] == "Plate" and abs(e["volume_after"] - (18000 - 2 * math.pi * 6.25 * 10)) < 1e-3, e)
+_, fp = ok("get_feature_parameters", feature="Mounting Holes")
+check("get_feature_parameters over MCP", fp["end_condition"] == "through_all", fp)
+text, s = ok("suppress_features", features=["Mounting Holes"])
+check("suppress_features over MCP", text.startswith("[SUCCESS] Suppressed Mounting Holes") and abs(s["volume_after"] - 18000) < 1e-6, text)
+ok("suppress_features", features=["Mounting Holes"], suppress=False)
+ok("edit_extrude", feature="Plate", depth=8)   # back to 8 mm: the fillet below picks the edges at z = 8
 _, g = ok("get_geometry", include_faces=False)
 top = [e["point"] for e in g["edges"] if e["type"] == "Line" and e["start"][2] == 8 and e["end"][2] == 8 and e["length"] == 60]
 text, f = ok("fillet_edges", edges=top, radius=1)

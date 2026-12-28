@@ -79,3 +79,10 @@ def name_sketch(doc, sketch, feature_name, role, notes):
     was = sketch.Label
     sketch.Label = unique(f"{feature_name} {role}", taken(doc, skip=sketch))
     notes.append(f"{was} renamed to '{sketch.Label}'.")
+
+
+def follows(label, default):
+    """Whether a Label is still the default name given (possibly made unique with " (2)" and so on)."""
+    if default is None:
+        return False
+    return label == default or re.fullmatch(re.escape(default) + r" \(\d+\)", label) is not None
