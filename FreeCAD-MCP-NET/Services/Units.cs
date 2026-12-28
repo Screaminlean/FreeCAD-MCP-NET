@@ -18,6 +18,11 @@ public static class Units
     /// <summary>The unit's short symbol, as replies and feature names use it.</summary>
     public static string Symbol(string unit) => unit == "inch" ? "in" : unit;
 
+    static readonly Dictionary<string, double> MmPer = new() { ["mm"] = 1, ["cm"] = 10, ["m"] = 1000, ["inch"] = 25.4, ["ft"] = 304.8 };
+
+    /// <summary>Millimetres in one of <paramref name="unit"/> (null: the session's unit).</summary>
+    public static double Mm(string? unit = null) => MmPer[unit is null ? Default : Parse(unit)];
+
     /// <summary>The session's unit: mm, cm, m, inch or ft.</summary>
     public static string Default { get; private set; } = "mm";
 

@@ -12,7 +12,7 @@ public static class ModelingPrompt
         "FreeCAD modeling tools. Call get_prompt modeling_strategy for the full workflow. Key rules: never guess model-space " +
         "coordinates (use get_geometry points); draw the whole profile in one sketch with draw_shapes, which also dimensions and " +
         "constrains it; every sketch must report fully_defined (check_sketches) before you finish; give features meaningful names; " +
-        "verify with get_model_summary and one get_view; to rebuild from a PDF drawing use read_pdf with the absolute file path.";
+        "verify with get_model_summary and one get_view; to rebuild from a PDF drawing use read_pdf with the absolute file path, from a DXF use read_dxf then dxf_to_sketch.";
 
     /// <summary>The full workflow.</summary>
     public const string Strategy = """
@@ -51,6 +51,11 @@ public static class ModelingPrompt
         ## From a PDF drawing
         `read_pdf` with the absolute path returns each page's text and image. Read every dimension before modelling; ask the
         user about anything the drawing leaves unclear rather than guessing.
+
+        ## From a DXF, and to DXF
+        `read_dxf` shows a DXF's size, units, layers and outlines; `dxf_to_sketch` draws it into a sketch, fully defined, in one
+        call (pick `layers` to leave out dimension or note layers). Then `extrude_sketch`. For laser or water-jet cutting,
+        `export_dxf` writes the largest flat face, the face at a point, or a sketch, in millimetres.
         """;
 
     /// <summary>MCP prompt <c>modeling_strategy</c>.</summary>
