@@ -87,7 +87,7 @@ FreeCAD-MCP-NET/                 the MCP server
   Tools/
     DocumentTools.cs             connect, new/open/save/close, list, set active
     SketchTools.cs               create_sketch, create_sketch_on_face, draw_shapes, check_sketches
-    FeatureTools.cs              extrude, cut, fillet, chamfer, list, rename, undo
+    FeatureTools.cs              extrude, cut, revolve, fillet, chamfer, list, rename, undo
     EditTools.cs                 get_feature_parameters, edit_extrude, edit_fillet_edges, suppress_features
     InspectionTools.cs           get_geometry, get_model_summary, get_view, export_model
     PdfTools.cs                  read_pdf
@@ -130,10 +130,11 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 
 - [x] Extrude and cut sketches, to a depth, both ways or through all (`extrude_sketch`, `cut_extrude`).
 - [x] Fillet and chamfer edges picked by points from `get_geometry` (`fillet_edges`, `chamfer_edges`).
-- [x] Meaningful names: an optional `name` on every feature and sketch, a descriptive default from the feature's values (`Pad 10mm`, `Pocket Through All`, `Fillet R2mm`), and a named feature's sketch named after it (`Vent` → `Vent Sketch`). Rename later with `rename_feature`.
+- [x] Meaningful names: an optional `name` on every feature and sketch, a descriptive default from the feature's values (`Pad 10mm`, `Pocket Through All`, `Revolve 360°`, `Fillet R2mm`), and a named feature's sketch named after it (`Vent` → `Vent Sketch`). Rename later with `rename_feature`.
 - [x] A failed call leaves the part as it was: every change runs in one undo transaction, rolled back if it fails or puts a feature in error. `undo` takes back the last change.
 - [x] Inspect the part: faces and edges with a point on each, volume, area, size, validity and sketch definition, a picture of the 3D view, and the feature list (`get_geometry`, `get_model_summary`, `get_view`, `list_features`).
-- [ ] Revolve, linear and circular patterns, and mirror.
+- [x] Revolve a sketch around its centerline, the sketch's own axes or the part's, adding or cutting material, a full turn or part of one, one way or both (`revolve_sketch`).
+- [ ] Linear and circular patterns, and mirror.
 - [ ] Sweeps and lofts.
 - [ ] Holes: counterbored, countersunk and tapped (`hole_wizard`).
 - [x] Edit existing features: an extrude's or cut's end condition, depth and direction, a fillet's or chamfer's edges and size, and read any feature's settings (`edit_extrude`, `edit_fillet_edges`, `get_feature_parameters`). A feature that still has its default name is renamed to match (`Pad 10mm` → `Pad 25mm`); a name you gave it is kept.
@@ -164,7 +165,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Windows and Linux: built on every push, and tested end to end against FreeCAD 26.3 on both.
 - [ ] macOS: builds, but requires testing on a Mac (and signing, so macOS lets a downloaded server run).
 
-## Tools (27)
+## Tools (28)
 
 | Tool | What it does |
 | --- | --- |
@@ -178,6 +179,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 | `check_sketches` | Definition of every sketch |
 | `extrude_sketch` | Pad: `depth`, `both_directions`, `reverse` (`sketch?`, `name?`) |
 | `cut_extrude` | Pocket: `depth` or `through_all`, `both_directions`, `reverse` (`sketch?`, `name?`) |
+| `revolve_sketch` | Revolve or revolved cut (`cut`): `angle`, `axis` (centerline, `H`, `V`, `X`, `Y`, `Z`), `reverse`, `both_directions` (`sketch?`, `name?`) |
 | `fillet_edges` / `chamfer_edges` | `edges` as points, `radius` / `distance` (`name?`) |
 | `list_features` / `rename_feature` / `undo` | Feature tree (with suppressed state); rename; undo the last change |
 | `get_feature_parameters` | A feature's settings: end condition, depth, reverse, face; or radius / distance and edges |

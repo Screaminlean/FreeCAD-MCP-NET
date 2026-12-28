@@ -5,6 +5,7 @@ Each feature reply gives the feature's name and the part's volume before and aft
 """
 
 import FreeCAD as App
+import Part
 
 from . import documents, model, naming
 from .registry import OpError, op
@@ -34,6 +35,8 @@ def default_name(feat):
         if size is not None:
             return f"{kind} {size}"
         return f"{kind} {naming.length(feat.Length.Value)}{' Mid-Plane' if symmetric(feat) else ''}"
+    if kind in ("Revolution", "Groove"):
+        return f"{'Revolve' if kind == 'Revolution' else 'Revolve Cut'} {naming.angle(feat.Angle.Value)}"
     if kind == "Fillet":
         return f"Fillet R{naming.length(feat.Radius.Value)}"
     if kind == "Chamfer":
@@ -52,11 +55,15 @@ def _profile(doc, sketch):
     return s, b
 
 
+_HINTS = {"Pocket": " that overlaps the part.", "Revolution": " on one side of the axis (it may touch it).",
+          "Groove": " on one side of the axis (it may touch it), that overlaps the part."}
+
+
 def _finish(doc, feat, s, wanted, fallback, v0, what):
     doc.recompute()
     if "Invalid" in feat.State or feat.Shape.isNull():
         raise OpError(f"{what} failed: {feat.getStatusString()}. Check that the sketch is a closed profile"
-                      + (" that overlaps the part." if what == "Pocket" else "."), "feature_error")
+                      + _HINTS.get(what, "."), "feature_error")
     notes = []
     label = naming.apply(doc, feat, wanted, fallback)
     naming.name_sketch(doc, s, wanted, "Sketch", notes)
@@ -104,6 +111,62 @@ def pad(depth=10, both_directions=False, reverse=False, sketch=None, name=None, 
 def pocket(depth=10, through_all=False, both_directions=False, reverse=False, sketch=None, name=None, document=None):
     """Cuts a sketch (default: the newest unused one) into the solid, ``depth`` mm deep or through all."""
     return _extrude("Pocket", depth, bool(through_all), both_directions, reverse, sketch, name, document)
+
+
+_ORIGIN_AXES = {"x": "X_Axis", "y": "Y_Axis", "z": "Z_Axis"}
+
+
+def _revolve_axis(s, b, axis):
+    """The axis a revolve turns around: a centerline of its sketch (the only one by default, or "centerline N"), the
+    sketch's own horizontal or vertical axis ("H", "V"), or an axis of the part's origin ("X", "Y", "Z")."""
+    lines = [i for i, g in enumerate(s.Geometry) if s.getConstruction(i) and isinstance(g, Part.LineSegment)]
+    key = None if axis is None else str(axis).strip().lower().replace("_axis", "").replace(" ", "")
+    if key in (None, "", "centerline"):
+        if len(lines) == 1:
+            return (s, ["Axis0"]), "the sketch's centerline"
+        if not lines:
+            raise OpError(f"{s.Label} has no centerline to revolve around. Draw one with draw_shapes (type centerline), "
+                          "or give axis: H or V (the sketch's own axes), or X, Y or Z (the part's).")
+        raise OpError(f"{s.Label} has {len(lines)} centerlines: give axis \"centerline 1\" to \"centerline {len(lines)}\", in the order drawn.")
+    if key.startswith("centerline") and key[10:].isdigit():
+        n = int(key[10:])
+        if not 1 <= n <= len(lines):
+            raise OpError(f"{s.Label} has {len(lines)} centerline(s); there is no centerline {n}.")
+        return (s, [f"Axis{n - 1}"]), f"centerline {n}"
+    if key in ("h", "horizontal"):
+        return (s, ["H_Axis"]), "the sketch's horizontal axis"
+    if key in ("v", "vertical"):
+        return (s, ["V_Axis"]), "the sketch's vertical axis"
+    if key in _ORIGIN_AXES:
+        role = _ORIGIN_AXES[key]
+        return (next(f for f in b.Origin.OriginFeatures if getattr(f, "Role", None) == role), [""]), f"the part's {role.replace('_', ' ')}"
+    raise OpError(f"Unknown axis '{axis}'. Use centerline (default), centerline N, H, V, X, Y or Z.")
+
+
+@op("revolve", modifies=True)
+def revolve(angle=360, cut=False, reverse=False, both_directions=False, axis=None, sketch=None, name=None, document=None):
+    """Revolves a closed sketch profile around an axis, adding material (Revolution) or cutting it (Groove)."""
+    doc = documents.find(document)
+    wanted = naming.check(doc, name)
+    a = model.number(angle, "angle", positive=True)
+    if a > 360:
+        raise OpError("angle must be more than 0 and at most 360 degrees")
+    s, b = _profile(doc, sketch)
+    kind = "Groove" if cut else "Revolution"
+    if cut and model.solid(b) is None:
+        raise OpError(f"{b.Label} has no solid yet to cut. Revolve without cut first.")
+    ref, about = _revolve_axis(s, b, axis)
+    v0 = model.volume(doc)
+    feat = b.newObject(f"PartDesign::{kind}", "RevolveCut" if cut else "Revolve")
+    feat.Profile = s
+    feat.ReferenceAxis = ref
+    feat.Angle = a
+    set_symmetric(feat, both_directions and a < 360)
+    feat.Reversed = bool(reverse)
+    reply = _finish(doc, feat, s, wanted, default_name(feat), v0, kind)
+    reply["axis"] = about
+    reply["angle"] = a
+    return reply
 
 
 def _dress_up(kind, edges, size_prop, size, name, document):

@@ -62,7 +62,21 @@ def _mid(edge):
     return edge.valueAt((a + b) / 2)
 
 
+def _revolve_settings(feat):
+    ref = feat.ReferenceAxis
+    axis = None
+    if ref:
+        obj, subs = ref
+        sub = subs[0] if subs else ""
+        axis = {"H_Axis": "H", "V_Axis": "V"}.get(sub) or (f"centerline {int(sub[4:]) + 1}" if sub.startswith("Axis") else
+                                                              getattr(obj, "Role", obj.Label).replace("_Axis", ""))
+    return {"angle": round(feat.Angle.Value, 6), "axis": axis, "reverse": bool(feat.Reversed),
+            "both_directions": feats.symmetric(feat), "sketch": feat.Profile[0].Label if feat.Profile else None}
+
+
 def _settings(feat):
+    if feat.TypeId in ("PartDesign::Revolution", "PartDesign::Groove"):
+        return _revolve_settings(feat)
     if feat.TypeId in _EXTRUDES:
         return _extrude_settings(feat)
     if feat.TypeId in _DRESS_UPS:

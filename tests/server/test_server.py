@@ -62,8 +62,8 @@ expected = {"get_freecad_info", "create_new_part", "open_document", "save_docume
             "set_active_document", "create_sketch", "create_sketch_on_face", "draw_shapes", "check_sketches", "extrude_sketch",
             "cut_extrude", "fillet_edges", "chamfer_edges", "list_features", "rename_feature", "undo", "get_geometry",
             "get_model_summary", "get_view", "export_model", "read_pdf",
-            "get_feature_parameters", "edit_extrude", "edit_fillet_edges", "suppress_features"}
-check("all 27 tools are listed", set(names) == expected, set(names) ^ expected)
+            "get_feature_parameters", "edit_extrude", "edit_fillet_edges", "suppress_features", "revolve_sketch"}
+check("all 28 tools are listed", set(names) == expected, set(names) ^ expected)
 check("the modelling prompt is listed", any(p["name"] == "modeling_strategy" for p in rpc("prompts/list")["prompts"]))
 
 text, _ = ok("get_freecad_info")
@@ -117,6 +117,14 @@ check("export_model STEP reads back one solid", e["read_back"]["solids"] == 1, e
 os.remove(out)
 text, u = ok("undo")
 check("undo takes back the fillet", u["undone"] == "fillet", u)
+ok("close_document")
+ok("create_new_part", name="Bushing")
+ok("create_sketch", plane="XZ")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 4, "y1": 0, "x2": 8, "y2": 12},
+                          {"type": "centerline", "x1": 0, "y1": 0, "x2": 0, "y2": 12}])
+text, rv = ok("revolve_sketch", name="Bushing Body")
+check("revolve_sketch over MCP", rv["feature"] == "Bushing Body" and rv["sketch"] == "Bushing Body Sketch"
+      and abs(rv["volume_after"] - math.pi * 48 * 12) < 1e-3, text)
 ok("close_document")
 proc.stdin.close()
 proc.wait(10)

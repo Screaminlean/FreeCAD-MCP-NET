@@ -237,6 +237,47 @@ s = ok("suppress_features", features=["Base"] + s["also_suppressed"], suppress=F
 check("unsuppressing them all brings the part back", abs(s["volume_after"] - full) < 1e-6 and s["suppressed_now"] == [], s)
 ok("close_document", document=ed)
 
+# --- revolve ------------------------------------------------------------------------------------------------------------
+rv = ok("new_document", name="Revolve Test")["document"]
+ok("create_sketch", plane="XZ")   # sketch x is the part's X, sketch y the part's Z
+d = ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 5, "y1": 0, "x2": 10, "y2": 20},
+                              {"type": "centerline", "x1": 0, "y1": -5, "x2": 0, "y2": 25}])
+check("revolve profile with its centerline is fully defined", d["definition"] == "fully_defined", d)
+r = ok("revolve")
+check("revolve: a tube around the centerline", r["feature"] == "Revolve 360°" and abs(r["volume_after"] - math.pi * 75 * 20) < 1e-3
+      and r["axis"] == "the sketch's centerline", r)
+ok("create_sketch", plane="XZ")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 8, "y1": 18, "x2": 10, "y2": 20}])
+r = ok("revolve", cut=True, axis="V")
+check("revolve cut: a groove round the outside", r["feature"] == "Revolve Cut 360°" and abs(r["volume_change"] + math.pi * 36 * 2) < 1e-3, r)
+ok("create_sketch", plane="XZ")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 9, "y1": 0, "x2": 15, "y2": 5}])   # overlaps the tube: one solid
+r = ok("revolve", angle=90, both_directions=True, axis="Z")
+# the tube already fills radius 9 to 10, so the new material is radius 10 to 15 over a quarter turn
+check("revolve 90° both ways around Z", r["feature"] == "Revolve 90°" and abs(r["volume_change"] - math.pi * 125 * 5 / 4) < 1e-3, r)
+fp = ok("get_feature_parameters", feature="Revolve 90°")
+check("get_feature_parameters for a revolve", fp["angle"] == 90 and fp["axis"] == "Z" and fp["both_directions"], fp)
+
+before = [x["name"] for x in ok("list_features")["features"]]
+ok("create_sketch", plane="XZ", name="Crossing")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": -2, "y1": 30, "x2": 2, "y2": 32}])
+r = call("revolve", axis="V")
+check("a profile crossing the axis fails", not r["ok"] and "one side of the axis" in r["error"]["message"], r)
+check("...and leaves no feature behind", [x["name"] for x in ok("list_features")["features"]] == before + ["Crossing"])
+ok("close_document", document=rv)
+rv = ok("new_document", name="Two Centerlines")["document"]
+ok("create_sketch", plane="XZ")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 20, "y1": 0, "x2": 22, "y2": 2},
+                          {"type": "centerline", "x1": 0, "y1": 0, "x2": 0, "y2": 5},
+                          {"type": "centerline", "x1": 30, "y1": 0, "x2": 30, "y2": 5}])
+r = call("revolve")
+check("two centerlines: asks which", not r["ok"] and "centerline 1" in r["error"]["message"], r)
+r = call("revolve", angle=400, axis="centerline 1")
+check("an angle over 360 is refused", not r["ok"] and "360" in r["error"]["message"], r)
+r = ok("revolve", angle=180, axis="centerline 1")
+check("revolve around centerline 1 of 2", r["axis"] == "centerline 1" and abs(r["volume_after"] - math.pi * (484 - 400) * 2 / 2) < 1e-3, r)
+ok("close_document", document=rv)
+
 o = ok("open_document", path=path)
 check("the saved file opens again with its names", any(x["name"] == "Vent" for x in ok("list_features", document=o["document"])["features"]))
 ok("close_document", document=o["document"])
