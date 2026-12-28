@@ -9,10 +9,10 @@ namespace FreeCAD_MCP_NET.Tools;
 [McpServerToolType]
 public sealed class EditTools(FreeCadSession fc)
 {
-    const string Renames =
+    internal const string Renames =
         " A feature that still has its default name (\"Pad 10mm\") is renamed to match its new settings (\"Pad 25mm\"); a name you gave it is kept.";
 
-    static string Volumes(JsonElement r)
+    internal static string Volumes(JsonElement r)
         => $"volume {r.Num("volume_before"):0.###} -> {r.Num("volume_after"):0.###} {r.Unit()}³ ({r.Num("volume_change") ?? 0:+0.###;-0.###;0}).";
 
     /// <summary>MCP tool <c>get_feature_parameters</c>.</summary>

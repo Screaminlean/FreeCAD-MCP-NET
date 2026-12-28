@@ -4,5 +4,5 @@ Importing the package registers every operation; ``server.start()`` begins liste
 """
 
 from . import registry  # noqa: F401  (first: the others register into it)
-from . import documents, sketches, features, inspection, edits, holes, patterns, materials, planes, checkpoints, sweeps  # noqa: F401
+from . import documents, sketches, features, inspection, edits, holes, patterns, materials, planes, checkpoints, sweeps, dimensions  # noqa: F401
 from . import server  # noqa: F401

@@ -94,7 +94,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Draw points, lines, centerlines, circles, rectangles and arcs in one call, dimensioned and constrained so they come out fully defined, with shapes that meet joined automatically (`draw_shapes`).
 - [x] Check how well defined every sketch is (`check_sketches`).
 - [ ] More shapes: polygons, slots, rounded rectangles and splines.
-- [ ] Edit an existing sketch, and list and change its dimensions (`edit_sketch`, `list_dimensions`, `set_dimensions`).
+- [x] Edit an existing sketch, and list and change its dimensions: see a sketch's shapes, numbered, and take some out; list every dimension with what it measures in words; change several at once, checked first, with the part rebuilt once. A change the sketch cannot solve, that makes outlines cross, or that puts a feature into error is undone (`edit_sketch`, `list_dimensions`, `set_dimensions`).
 - [x] Reference planes, attached to what they are built from: offset, angled about an edge, midway between two planes or faces, through three corners, normal to an edge at a corner, or parallel through a corner. Sketch on them by name, and mirror across them (`create_plane`).
 - [ ] 3D sketches and helixes, for sweeps along bent paths, springs and coils.
 
@@ -137,7 +137,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Windows and Linux: built on every push, and tested end to end against FreeCAD 26.3 on both.
 - [ ] macOS: builds, but requires testing on a Mac (and signing, so macOS lets a downloaded server run).
 
-## Tools (43)
+## Tools (46)
 
 | Tool | What it does |
 | --- | --- |
@@ -152,6 +152,9 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 | `create_sketch_on_face` | Sketch on the flat face at `point` (`name?`) |
 | `draw_shapes` | Points, lines, centerlines, circles, rectangles and arcs, fully defined (`sketch?`, `constrain`) |
 | `check_sketches` | Definition of every sketch |
+| `edit_sketch` | A sketch's shapes (numbered), dimensions, attachment and users; `remove` shapes by number |
+| `list_dimensions` | Every dimension, or a `feature`'s and its sketches': name, kind, value, what it measures |
+| `set_dimensions` | Change dimensions by name: `changes` of `{name, value}`, rebuilt once |
 | `extrude_sketch` | Pad: `depth`, `both_directions`, `reverse` (`sketch?`, `name?`) |
 | `cut_extrude` | Pocket: `depth` or `through_all`, `both_directions`, `reverse` (`sketch?`, `name?`) |
 | `sweep` | Sweep `profile`, or a round profile of `circle_diameter`, along `path` (`cut`, `name?`) |
