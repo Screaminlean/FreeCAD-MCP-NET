@@ -16,6 +16,7 @@ EXPECTED = {
             "linear_pattern", "circular_pattern", "mirror_features",
             "list_materials", "set_material", "create_plane",
             "create_checkpoint", "list_checkpoints", "rollback_to_checkpoint", "delete_checkpoint",
+            "sweep", "loft",
 }
 
 proc = subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,

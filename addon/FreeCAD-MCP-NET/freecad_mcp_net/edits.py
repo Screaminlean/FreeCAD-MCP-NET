@@ -79,6 +79,12 @@ def _settings(feat):
         from .holes import settings
 
         return settings(feat)
+    if feat.TypeId in ("PartDesign::AdditivePipe", "PartDesign::SubtractivePipe"):
+        return {"path": feat.Spine[0].Label if feat.Spine else None, "profile": feat.Profile[0].Label if feat.Profile else None,
+                "cut": feat.TypeId.endswith("SubtractivePipe")}
+    if feat.TypeId in ("PartDesign::AdditiveLoft", "PartDesign::SubtractiveLoft"):
+        return {"profiles": ([feat.Profile[0].Label] if feat.Profile else []) + [s[0].Label if isinstance(s, tuple) else s.Label for s in feat.Sections],
+                "closed": bool(feat.Closed), "ruled": bool(feat.Ruled), "cut": feat.TypeId.endswith("SubtractiveLoft")}
     if feat.TypeId == "PartDesign::Plane":
         from .planes import settings as plane_settings
 

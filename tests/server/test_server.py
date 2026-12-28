@@ -65,8 +65,9 @@ expected = {"get_freecad_info", "create_new_part", "open_document", "save_docume
             "get_feature_parameters", "edit_extrude", "edit_fillet_edges", "suppress_features", "revolve_sketch", "hole_wizard",
             "linear_pattern", "circular_pattern", "mirror_features",
             "list_materials", "set_material", "create_plane",
-            "create_checkpoint", "list_checkpoints", "rollback_to_checkpoint", "delete_checkpoint"}
-check("all 39 tools are listed", set(names) == expected, set(names) ^ expected)
+            "create_checkpoint", "list_checkpoints", "rollback_to_checkpoint", "delete_checkpoint",
+            "sweep", "loft"}
+check("all 41 tools are listed", set(names) == expected, set(names) ^ expected)
 check("the modelling prompt is listed", any(p["name"] == "modeling_strategy" for p in rpc("prompts/list")["prompts"]))
 
 text, _ = ok("get_freecad_info")
@@ -156,6 +157,19 @@ text, rb = ok("rollback_to_checkpoint", name="before-cap")
 check("rollback_to_checkpoint over MCP", "undid 2 step(s) (create_sketch, create_plane)" in text and rb["matches_checkpoint"], text)
 text, _ = ok("delete_checkpoint", name="before-cap")
 check("delete_checkpoint over MCP", text == "[SUCCESS] Checkpoint 'before-cap' deleted." or text.startswith("[SUCCESS] Checkpoint 'before-cap' deleted."), text)
+ok("create_sketch", plane="XZ", name="Handle Track")
+ok("draw_shapes", shapes=[{"type": "line", "x1": 6, "y1": 12, "x2": 6, "y2": 30}])
+text, swp = ok("sweep", path="Handle Track", circle_diameter=3)
+check("sweep over MCP", swp["feature"] == "Sweep Ø3mm" and abs(swp["volume_change"] - math.pi * 2.25 * 18) < 1e-3 and "18 mm long" in text, text)
+ok("create_plane", method="offset", reference="Top", distance=30, name="Knob Base")
+ok("create_plane", method="offset", reference="Top", distance=34, name="Knob Top")
+ok("create_sketch", plane="Knob Base")
+ok("draw_shapes", shapes=[{"type": "circle", "x": 6, "y": 0, "radius": 3}])
+ok("create_sketch", plane="Knob Top")
+ok("draw_shapes", shapes=[{"type": "circle", "x": 6, "y": 0, "radius": 1}])
+names_now = [f["name"] for f in ok("list_features")[1]["features"] if f["type"] == "SketchObject"]
+text, lo = ok("loft", profiles=names_now[-2:], name="Knob")
+check("loft over MCP", lo["feature"] == "Knob" and lo["volume_change"] > 0 and text.startswith("[SUCCESS] Lofted 'Knob'"), text)
 text, sm = ok("set_material", material="Steel-Generic")
 text2, summ = ok("get_model_summary")
 check("set_material over MCP, and the mass in get_model_summary", sm["density_kg_m3"] == 7900 and summ["total_mass_kg"] > 0

@@ -107,7 +107,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Inspect the part: faces and edges with a point on each, volume, area, size, validity and sketch definition, a picture of the 3D view, and the feature list (`get_geometry`, `get_model_summary`, `get_view`, `list_features`).
 - [x] Revolve a sketch around its centerline, the sketch's own axes or the part's, adding or cutting material, a full turn or part of one, one way or both (`revolve_sketch`).
 - [x] Linear patterns in a line or a grid, circular patterns around an axis, edge or bore, and mirrors across a plane or flat face, of pads, pockets, holes and revolves. Copies that change nothing are an error; copies partly off the part are reported (`linear_pattern`, `circular_pattern`, `mirror_features`).
-- [ ] Sweeps and lofts.
+- [x] Sweeps of a profile sketch, or a round profile drawn for you, along a path of lines and arcs, and lofts through two or more profiles (smooth or ruled, open or closed), adding or cutting material. A sweep or loft that misses the part is refused (`sweep`, `loft`). FreeCAD has no equivalent of SolidWorks' twist, guide curves or both-ways sweep.
 - [x] Standard holes at points on a flat face: drilled, clearance (close, normal or loose fit), counterbored, countersunk and tapped, ISO metric (coarse or fine pitch) or ANSI Inch, blind or through all, each set in one feature with a fully defined placement sketch (`hole_wizard`).
 - [x] Edit existing features: an extrude's or cut's end condition, depth and direction, a fillet's or chamfer's edges and size, and read any feature's settings (`edit_extrude`, `edit_fillet_edges`, `get_feature_parameters`). A feature that still has its default name is renamed to match (`Pad 10mm` → `Pad 25mm`); a name you gave it is kept.
 - [x] Suppress and unsuppress features, also suppressing what is built on their geometry so nothing is left in error (`suppress_features`).
@@ -137,7 +137,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Windows and Linux: built on every push, and tested end to end against FreeCAD 26.3 on both.
 - [ ] macOS: builds, but requires testing on a Mac (and signing, so macOS lets a downloaded server run).
 
-## Tools (39)
+## Tools (41)
 
 | Tool | What it does |
 | --- | --- |
@@ -152,6 +152,8 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 | `check_sketches` | Definition of every sketch |
 | `extrude_sketch` | Pad: `depth`, `both_directions`, `reverse` (`sketch?`, `name?`) |
 | `cut_extrude` | Pocket: `depth` or `through_all`, `both_directions`, `reverse` (`sketch?`, `name?`) |
+| `sweep` | Sweep `profile`, or a round profile of `circle_diameter`, along `path` (`cut`, `name?`) |
+| `loft` | Loft through `profiles` in order (`cut`, `closed`, `ruled`, `name?`) |
 | `revolve_sketch` | Revolve or revolved cut (`cut`): `angle`, `axis` (centerline, `H`, `V`, `X`, `Y`, `Z`), `reverse`, `both_directions` (`sketch?`, `name?`) |
 | `hole_wizard` | `positions` on one flat face, `type` (hole, clearance, counterbore, countersink, tapped), `size` (`M6`, `M6x0.75`, `1/4`, `6.5`), `depth` or `through_all`, `standard`, `fit`, size overrides (`name?`) |
 | `linear_pattern` | Copy `features` along `direction` (`count`, `spacing`, `reverse`), and along `direction2` for a grid (`name?`) |

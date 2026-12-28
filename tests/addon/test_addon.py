@@ -570,6 +570,76 @@ check("...rolling back to it is refused", not r["ok"] and "no longer reaches it"
 check("...and nothing was changed", "Block 20" in names())
 ok("close_document", document=lh)
 
+# --- sweeps and lofts ------------------------------------------------------------------------------------------------------------
+RAIL = [{"type": "line", "x1": 0, "y1": 0, "x2": 0, "y2": 50},
+        {"type": "arc", "cx": 20, "cy": 50, "radius": 20, "start_angle": 90, "end_angle": 180},
+        {"type": "line", "x1": 20, "y1": 70, "x2": 60, "y2": 70}]
+L = 50 + math.pi * 20 / 2 + 40
+sw = ok("new_document", name="Sweep Test")["document"]
+ok("create_sketch", plane="XZ")
+d = ok("draw_shapes", shapes=RAIL)
+check("the sweep path is fully defined", d["definition"] == "fully_defined", d)
+s = ok("sweep", path="Sketch", circle_diameter=10)
+check("a round sweep along lines and an arc", s["feature"] == "Sweep Ø10mm" and abs(s["path_length"] - L) < 1e-6
+      and abs(s["volume_change"] - math.pi * 25 * L) < 1e-3, s)
+check("the round profile is drawn, named and fully defined", s["profile"] == "Sweep Ø10mm Profile"
+      and s["sketch_definitions"]["Sweep Ø10mm Profile"] == "fully_defined", s)
+second = ok("create_sketch", plane="XZ")["sketch"]
+ok("draw_shapes", shapes=RAIL)
+s = ok("sweep", path=second, circle_diameter=4, cut=True, name="Bore")
+check("a round sweep cut, named, names its sketches", s["feature"] == "Bore" and s["path"] == "Bore Path" and s["profile"] == "Bore Profile"
+      and abs(s["volume_change"] + math.pi * 4 * L) < 1e-3, s)
+fp = ok("get_feature_parameters", feature="Bore")
+check("get_feature_parameters for a sweep", fp["path"] == "Bore Path" and fp["profile"] == "Bore Profile" and fp["cut"], fp)
+before = names()
+ok("create_sketch", plane="XZ", name="Far Path")
+ok("draw_shapes", shapes=[{"type": "line", "x1": 200, "y1": 0, "x2": 200, "y2": 10}])
+for label, kw, words in (("a sweep off the part", dict(path="Far Path", circle_diameter=2), "two separate solids"),
+                         ("a cut off the part", dict(path="Far Path", circle_diameter=2, cut=True), "cut nothing"),
+                         ("both a profile and a diameter", dict(path="Far Path", profile="Bore Profile", circle_diameter=2), "not both"),
+                         ("neither a profile nor a diameter", dict(path="Far Path"), "Give profile"),
+                         ("a used path", dict(path="Bore Path", circle_diameter=2), "already used"),
+                         ("an unknown sketch", dict(path="Nowhere", circle_diameter=2), "No sketch named")):
+    r = call("sweep", **kw)
+    check(f"sweep refuses {label}", not r["ok"] and words in r["error"]["message"], r)
+check("...and the refusals left nothing behind", names() == before + ["Far Path"])
+ok("close_document", document=sw)
+
+sw = ok("new_document", name="Sweep Profile")["document"]
+ok("create_sketch", plane="XZ")
+ok("draw_shapes", shapes=[{"type": "line", "x1": 0, "y1": 0, "x2": 0, "y2": 30}])
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": -3, "y1": -2, "x2": 3, "y2": 2}])
+s = ok("sweep", path="Sketch", profile="Sketch001", name="Rail")
+check("a sweep of a profile sketch, named", s["feature"] == "Rail" and s["path"] == "Rail Path" and s["profile"] == "Rail Profile"
+      and abs(s["volume_change"] - 6 * 4 * 30) < 1e-6, s)
+ok("close_document", document=sw)
+
+lf = ok("new_document", name="Loft Test")["document"]
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": -10, "y1": -10, "x2": 10, "y2": 10}])
+ok("create_plane", kind="offset", reference="Top", distance=30, name="Top Section")
+ok("create_sketch", plane="Top Section")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": -5, "y1": -5, "x2": 5, "y2": 5}])
+lo = ok("loft", profiles=["Sketch", "Sketch001"])
+check("a loft between squares is a frustum", lo["feature"] == "Loft" and abs(lo["volume_change"] - 30 / 3 * (400 + 100 + 200)) < 1e-3
+      and lo["profiles"] == ["Sketch", "Sketch001"], lo)
+fp = ok("get_feature_parameters", feature="Loft")
+check("get_feature_parameters for a loft", fp["profiles"] == ["Sketch", "Sketch001"] and not fp["closed"] and not fp["ruled"], fp)
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "circle", "x": 0, "y": 0, "radius": 3}])
+ok("create_plane", kind="offset", reference="Top", distance=20, name="Mid Section")
+ok("create_sketch", plane="Mid Section")
+ok("draw_shapes", shapes=[{"type": "circle", "x": 0, "y": 0, "radius": 2}])
+lo = ok("loft", profiles=["Sketch002", "Sketch003"], cut=True, ruled=True, name="Taper Bore")
+check("a ruled loft cut, named", lo["feature"] == "Taper Bore" and lo["ruled"] and lo["volume_change"] < 0
+      and abs(lo["volume_change"] + math.pi * 20 / 3 * (9 + 4 + 6)) < 1e-3, lo)
+r = call("loft", profiles=["Sketch002"])
+check("loft refuses a single profile", not r["ok"] and "at least 2" in r["error"]["message"], r)
+r = call("loft", profiles=["Sketch002", "Sketch003"], closed=True)
+check("loft refuses closed with 2 profiles", not r["ok"] and "at least 3" in r["error"]["message"], r)
+ok("close_document", document=lf)
+
 o = ok("open_document", path=path)
 check("the saved file opens again with its names", any(x["name"] == "Vent" for x in ok("list_features", document=o["document"])["features"]))
 ok("close_document", document=o["document"])
