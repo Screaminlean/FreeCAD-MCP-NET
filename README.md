@@ -139,10 +139,14 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Suppress and unsuppress features, also suppressing what is built on their geometry so nothing is left in error (`suppress_features`).
 - [x] Checkpoints: mark the part and roll back to the mark, exactly, through FreeCAD's undo history. A checkpoint that has been undone past or has dropped off the history (20 steps unless raised in FreeCAD's preferences) is refused before anything changes (`create_checkpoint`, `list_checkpoints`, `rollback_to_checkpoint`, `delete_checkpoint`).
 - [x] Materials from FreeCAD's library (those with a density), searched by name or class and set on the part's bodies, with each body's material and mass in the summary (`list_materials`, `set_material`, `get_model_summary`).
+- [ ] Equations: drive dimensions from named parameters and formulas (FreeCAD expressions and a parameter spreadsheet), listed and changed by name.
+- [ ] Shell, rib, thread and text: hollow a part to a wall thickness (PartDesign Thickness), add ribs, model threads on holes and shafts, and put raised or cut text on a face (ShapeString).
+- [ ] Several bodies: combine bodies (add, subtract, intersect) and split a body by a plane or face.
 
 ### Assemblies and sheet metal
 
 - [x] Assemblies, in FreeCAD's own Assembly workbench: insert saved parts, move and fix them, list their faces, mate them by faces (coincident, concentric, tangent, distance, parallel, perpendicular, angle), change a mate's distance or angle, and check the whole assembly: how each part is placed, with the motions it still has, whether every mate holds, interferences, volume and mass (`create_new_assembly`, `insert_component`, `move_component`, `list_components`, `get_component_faces`, `add_mate`, `edit_mate`, `remove_from_assembly`, `check_assembly`).
+- [ ] Motion checks: move a part through the travel its mates leave it, and report collisions and the swept range.
 - [ ] Subassemblies, and mates to reference planes and edges.
 - [ ] Sheet metal: base and edge flanges, hems, tabs, bends and flat patterns.
 
@@ -152,6 +156,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Export the part as STEP, STL, IGES or BREP, read back to check it (`export_model`).
 - [x] Read DXF files and turn their outlines into fully defined sketches: size, units, layers and contours first, then every outline in one undoable call, rectangles as rectangles, polyline bulges as arcs, units converted, layers to pick (`read_dxf`, `dxf_to_sketch`).
 - [x] Export faces and sketches as DXF, in millimetres, read back to check: the largest flat face, the face at a point, or a sketch (`export_dxf`).
+- [ ] 3D-print checks: report thin walls, overhangs and other problems for printing, and compare the part with an STL to show where they differ.
 - [ ] Export flat patterns as DXF, once there is sheet metal.
 - [ ] Create FreeCAD TechDraw drawings from a part.
 
