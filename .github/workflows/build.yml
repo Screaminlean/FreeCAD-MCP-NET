@@ -1,5 +1,5 @@
-# Builds and checks the server and the add-on on Windows and Linux on every branch push, and keeps each published
-# server with the add-on beside it as a workflow artifact. None of these steps needs FreeCAD; the end-to-end tests in
+# Builds and checks the server and the add-on on Windows and Linux on every branch push, and keeps the packages a
+# release would publish (build_packages.py) as a workflow artifact. None of these steps needs FreeCAD; the end-to-end tests in
 # tests/addon and tests/server do, so they are run locally (see the README). macOS builds but is untested, so it is not
 # built here yet.
 name: Build
@@ -42,7 +42,9 @@ jobs:
           only=false
           if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             changed=$(git diff --name-only "$BEFORE" HEAD)
-            if [ -n "$changed" ] && ! printf '%s\n' "$changed" | grep -qvE '\.md$|(^|/)LICENSE$'; then only=true; fi
+            # the plugin's SKILL.md is built into the server as its prompt, so it is not documentation only
+            if [ -n "$changed" ] && ! printf '%s\n' "$changed" | grep -qvE '\.md$|(^|/)LICENSE$' \
+               && ! printf '%s\n' "$changed" | grep -q '^plugin/'; then only=true; fi
           fi
           echo "only=$only" >> "$GITHUB_OUTPUT"
           if [ "$only" = true ]; then echo "Only documentation changed: skipping the build."; fi
@@ -64,34 +66,29 @@ jobs:
 
       - name: Compile the add-on and test scripts
         if: steps.docs.outputs.only != 'true'
-        run: python -m compileall -q -f addon tests
+        run: python -m compileall -q -f addon tests build_packages.py
 
       - name: Publish (Release)
         if: steps.docs.outputs.only != 'true'
-        run: dotnet publish FreeCAD-MCP-NET/FreeCAD-MCP-NET.csproj -c Release -r ${{ matrix.rid }} -warnaserror -o publish
+        run: dotnet publish FreeCAD-MCP-NET/FreeCAD-MCP-NET.csproj -c Release -r ${{ matrix.rid }} -warnaserror -o publish/server
 
       - name: Server lists its tools over stdio
         if: steps.docs.outputs.only != 'true'
-        run: python tests/server/check_tools.py publish/${{ matrix.exe }}
+        run: python tests/server/check_tools.py publish/server/${{ matrix.exe }}
 
       - name: Add-on token handling (no FreeCAD needed)
         if: steps.docs.outputs.only != 'true'
         run: python tests/addon/test_token.py
 
-      # The add-on goes next to the server; SkiaSharp's native debug symbols (85 MB on Windows) are not needed to run it
-      - name: Gather the add-on
+      # The same packages a release publishes (build_packages.py), kept for 14 days
+      - name: Build the packages
         if: steps.docs.outputs.only != 'true'
-        shell: pwsh
-        run: |
-          Remove-Item publish/*.pdb -ErrorAction SilentlyContinue
-          Copy-Item -Recurse addon/FreeCAD-MCP-NET publish/addon/FreeCAD-MCP-NET
-          Copy-Item LICENSE publish/LICENSE
-          Get-ChildItem publish/addon -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
+        run: python build_packages.py publish/server publish/packages ${{ matrix.rid }}
 
       - uses: actions/upload-artifact@v7
         if: steps.docs.outputs.only != 'true'
         with:
           name: freecad-mcp-net-${{ matrix.rid }}-${{ github.sha }}
-          path: publish/
+          path: publish/packages/
           if-no-files-found: error
           retention-days: 14

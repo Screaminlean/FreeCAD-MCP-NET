@@ -1,6 +1,7 @@
 # FreeCAD-MCP-NET
 
 [![Build](https://github.com/Screaminlean/FreeCAD-MCP-NET/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/Screaminlean/FreeCAD-MCP-NET/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/Screaminlean/FreeCAD-MCP-NET)](https://github.com/Screaminlean/FreeCAD-MCP-NET/releases/latest)
 [![License: MPL 2.0](https://img.shields.io/badge/license-MPL%202.0-brightgreen)](LICENSE)
 ![.NET 11](https://img.shields.io/badge/.NET-11-512BD4)
 ![Platforms: Windows, Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-0078D6)
@@ -31,53 +32,71 @@ It has two halves:
   | Linux (x64) | Tested on Ubuntu 24.04 with the FreeCAD AppImage |
   | macOS (Intel and Apple Silicon) | **Requires testing**: the server builds for macOS and the add-on is plain Python, but neither has been run on a Mac yet |
 
-- .NET SDK 11 (`net11.0`) to build the server; the published server is self-contained and needs no .NET install
+- Nothing else to run a release: the server is self-contained and needs no .NET install. To build it yourself, the .NET SDK 11 (`net11.0`)
 - NuGet dependencies: `ModelContextProtocol` 2.4.1, `Microsoft.Extensions.Hosting` 11.0.0, `PdfPig` 0.1.16 and `PDFtoImage` 5.4.0
 - The add-on uses only FreeCAD's own Python and modules: nothing to install with pip
 
-## Install the add-on
+## Install
 
-1. Copy `addon/FreeCAD-MCP-NET` into FreeCAD's `Mod` folder (create `Mod` if it is not there yet):
-   - Windows: `%APPDATA%\FreeCAD\v26-3\Mod\`
-   - Linux: `~/.local/share/FreeCAD/v26-3/Mod/`
-   - macOS: `~/Library/Application Support/FreeCAD/v26-3/Mod/` (untested)
+Two pieces: the add-on, inside FreeCAD, and the server, which your MCP client starts. Install both from the same release; `get_freecad_info` warns if their versions differ.
 
-   In FreeCAD's Python console, `App.getUserAppDataDir()` shows the folder that holds `Mod`.
-2. Restart FreeCAD and switch to the **MCP (.NET)** workbench.
-3. Choose **MCP > Start MCP server**. The report view shows `FreeCAD-MCP-NET 0.1.0 listening on 127.0.0.1:9890 (token required).`
+### 1. The add-on in FreeCAD
+
+With FreeCAD's **Addon Manager** (Tools > Addon manager), until the add-on is in FreeCAD's own list:
+
+1. Open the Addon Manager's settings (the gear, or Edit > Preferences > Addon Manager) and, under **Custom repositories**, add `https://github.com/Screaminlean/FreeCAD-MCP-NET` with branch `main`.
+2. Find **FreeCAD-MCP-NET** in the Addon Manager, click **Install**, and restart FreeCAD. Updates then come through the Addon Manager too.
+
+Or by hand: download `FreeCAD-MCP-NET-addon-<version>.zip` from the [latest release](https://github.com/Screaminlean/FreeCAD-MCP-NET/releases/latest) and unzip it into FreeCAD's `Mod` folder (create `Mod` if it is not there yet), so that you have `Mod/FreeCAD-MCP-NET/package.xml`:
+
+- Windows: `%APPDATA%\FreeCAD\v26-3\Mod\`
+- Linux: `~/.local/share/FreeCAD/v26-3/Mod/`
+- macOS: `~/Library/Application Support/FreeCAD/v26-3/Mod/` (untested)
+
+In FreeCAD's Python console, `App.getUserAppDataDir()` shows the folder that holds `Mod`. A clone of this repository works the same way: FreeCAD finds the add-on through the `package.xml` at its top.
+
+Then:
+
+1. Restart FreeCAD and switch to the **MCP (.NET)** workbench.
+2. Choose **MCP > Start MCP server**. The report view shows `FreeCAD-MCP-NET <version> listening on 127.0.0.1:9890 (token required).`
    Tick **MCP > Start server with FreeCAD** to have it start every time.
+
+### 2. The server in your MCP client
+
+**Claude Desktop (Windows):** download `freecad-mcp-net-<version>.mcpb` from the [latest release](https://github.com/Screaminlean/FreeCAD-MCP-NET/releases/latest) and double-click it, or drag it onto Claude Desktop's Settings > Extensions page. It holds the server, so there is nothing else to install. Its one setting is the add-on's port, which stays 9890 unless you changed it.
+
+**Claude Code, or any other MCP client:** download `FreeCAD-MCP-NET-win-x64-<version>.zip` (Windows) or `FreeCAD-MCP-NET-linux-x64-<version>.tar.gz` (Linux), unpack it anywhere, keeping the files together, and register the server:
+
+```powershell
+claude mcp add freecad -- C:\path\to\FreeCAD-MCP-NET\FreeCAD-MCP-NET.exe
+```
+
+On Linux the server is `FreeCAD-MCP-NET` in the unpacked folder. For another client, give it the server's path as a stdio server; Claude Desktop's own `claude_desktop_config.json` takes `{"mcpServers": {"freecad": {"command": "C:\\path\\to\\FreeCAD-MCP-NET.exe"}}}`.
+
+**The skill (optional, Claude):** `freecad-mcp-net-plugin-<version>.zip` is a Claude plugin with the modelling skill: the same guidance the server gives as its `modeling_strategy` prompt, for clients that use skills. It has no server of its own, so it never registers a second one.
+
+### Settings
 
 Settings are FreeCAD parameters under `Mod/FreeCAD-MCP-NET` (Tools > Edit parameters): `Port` (default 9890), `Token` and `AutoStart`.
 
 The first time the server starts, the add-on makes a random token and keeps it in `Token`. Every request must carry it. The add-on writes it to a file that only you can read, `FreeCAD-MCP-NET/token-9890` in your settings folder (`%APPDATA%` on Windows, `~/.config` on Linux), and the MCP server reads it from there, so there is nothing to copy. To use a token of your own, set `Token` and restart the add-on's server.
 
-## Build and register the server
+The server's options: `--port PORT` (or `FREECAD_MCP_NET_PORT`) if you changed the add-on's port, and `--token TOKEN` (or `FREECAD_MCP_NET_TOKEN`) to give the token yourself instead of the server reading the add-on's token file, for example when FreeCAD runs under another account.
+
+## Build from source
 
 ```powershell
-dotnet publish FreeCAD-MCP-NET/FreeCAD-MCP-NET.csproj -c Release -o publish
+dotnet publish FreeCAD-MCP-NET/FreeCAD-MCP-NET.csproj -c Release -o publish/server
+python build_packages.py publish/server
 ```
 
-This builds for the machine you run it on. To build for another, add `-r win-x64`, `-r linux-x64` or `-r osx-arm64`. Keep the two PDF libraries (`pdfium` and `libSkiaSharp`) next to the server. On Linux and macOS the server is `publish/FreeCAD-MCP-NET` (no `.exe`); make it executable with `chmod +x publish/FreeCAD-MCP-NET`.
+The first line builds the server for the machine you run it on (add `-r win-x64`, `-r linux-x64` or `-r osx-arm64` for another); keep the two PDF libraries (`pdfium` and `libSkiaSharp`) next to it. The second writes the release packages into `publish/packages`: the add-on zip, the server on its own, the Claude Desktop extension (from a Windows build) and the plugin. It reads the extension's tool list from the server itself, so the list cannot fall behind the tools. Any Python 3.10 or newer runs it, FreeCAD's own included.
 
-Each push also builds the Windows and Linux servers on GitHub, with the add-on beside them: download them from the run's artifacts on the Actions tab.
+Each push builds the same packages for Windows and Linux on GitHub: download them from the run's artifacts on the Actions tab.
 
-Claude Desktop (`%APPDATA%\Claude\claude_desktop_config.json`):
-
-```json
-{
-  "mcpServers": {
-    "freecad": {
-      "command": "C:\\path\\to\\FreeCAD-MCP-NET\\publish\\FreeCAD-MCP-NET.exe"
-    }
-  }
-}
-```
-
-Claude Code: `claude mcp add freecad -- C:\path\to\FreeCAD-MCP-NET\publish\FreeCAD-MCP-NET.exe` (on Linux, the path to `publish/FreeCAD-MCP-NET`)
+**Versions and releases.** The version is set in one place, `<version>` in `package.xml` at the repository's top: the add-on reads it when FreeCAD loads it, the server's build reads it into the exe and its packages, and FreeCAD's Addon Manager reads it from the repository. To release, change it there, commit and push, then tag and push the tag (`git tag v1.2.0`, `git push origin v1.2.0`). `.github/workflows/release.yml` checks that the tag matches `package.xml`, builds and checks the Windows and Linux servers, and publishes a GitHub release with every package attached.
 
 Use the published exe rather than `dotnet run`, which can print build output onto the MCP channel.
-
-Options: `--port PORT` (or `FREECAD_MCP_NET_PORT`) if you changed the add-on's port, and `--token TOKEN` (or `FREECAD_MCP_NET_TOKEN`) to give the token yourself instead of the server reading the add-on's token file, for example when FreeCAD runs under another account.
 
 ## Roadmap
 
@@ -134,10 +153,11 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 ### MCP guidance, packaging and project
 
 - [x] The `modeling_strategy` prompt and server instructions.
-- [ ] Package a self-contained Windows executable as a Claude Desktop extension (`.mcpb`) and a skill plugin.
-- [ ] Install the add-on from FreeCAD's Addon Manager.
+- [x] Package a self-contained Windows executable as a Claude Desktop extension (`.mcpb`) and a skill plugin, with the skill doubling as the `modeling_strategy` prompt, and the server on its own for Windows and Linux (`build_packages.py`).
+- [x] Install the add-on from FreeCAD's Addon Manager, as a custom repository (`package.xml` at the repository's top), or from the release's add-on zip.
+- [ ] List the add-on in FreeCAD's own Addon Manager catalog.
 - [x] A build workflow on GitHub: builds and checks the server and the add-on on Windows and Linux on every push.
-- [ ] A release workflow, with the version set in one place.
+- [x] A release workflow, with the version set in one place: `package.xml`, read by the add-on, the server's build and the packages; a tag that does not match it is refused, and `get_freecad_info` warns when the add-on and server versions differ.
 - [x] Windows and Linux: built on every push, and tested end to end against FreeCAD 26.3 on both.
 - [ ] macOS: builds, but requires testing on a Mac (and signing, so macOS lets a downloaded server run).
 
@@ -223,7 +243,7 @@ Both tests start their own throwaway FreeCAD on port 9891 with a private profile
 ```powershell
 & "C:\Program Files\FreeCAD 26.3\bin\python.exe" tests\addon\start_sandbox.py
 & "C:\Program Files\FreeCAD 26.3\bin\python.exe" tests\addon\test_addon.py
-& "C:\Program Files\FreeCAD 26.3\bin\python.exe" tests\server\test_server.py publish\FreeCAD-MCP-NET.exe
+& "C:\Program Files\FreeCAD 26.3\bin\python.exe" tests\server\test_server.py publish\server\FreeCAD-MCP-NET.exe
 ```
 
 On Linux, give the launcher the FreeCAD AppImage (or `freecad` executable):
@@ -231,7 +251,7 @@ On Linux, give the launcher the FreeCAD AppImage (or `freecad` executable):
 ```bash
 python3 tests/addon/start_sandbox.py ~/apps/FreeCAD_26.3-Linux-x86_64.AppImage > sandbox.log 2>&1
 python3 tests/addon/test_addon.py
-python3 tests/server/test_server.py publish/FreeCAD-MCP-NET
+python3 tests/server/test_server.py publish/server/FreeCAD-MCP-NET
 ```
 
 `tests/addon/test_token.py` checks how the add-on makes and shares its token, without FreeCAD; CI runs it on every push.

@@ -108,6 +108,10 @@ check("a stale token file is explained", "token file" in text and "Stop and star
 text, info = ok("get_freecad_info")
 check("get_freecad_info reports FreeCAD's memory", info["freecad_process"]["memory_mb"] > 50 and " GB of " in text, text)
 check("connects to FreeCAD", text.startswith("[SUCCESS] Connected to FreeCAD 26.3"), text)
+import re
+_version = re.search(r"<version>\s*([^<\s]+)\s*</version>", open(os.path.join(os.path.dirname(__file__), "..", "..", "package.xml"), encoding="utf-8").read()).group(1)
+check("the add-on and the server both have package.xml's version", info["addon"] == info["server"] == _version
+      and info["versions_match"] and "WARNING" not in text, (info["addon"], info["server"], _version))
 ok("create_new_part", name="Bracket")
 _, sk = ok("create_sketch", plane="XY", name="Base Profile")
 _, d = ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 60, "y2": 30}])

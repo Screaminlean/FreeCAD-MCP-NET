@@ -12,9 +12,9 @@
     <NoWarn>$(NoWarn);CA1416</NoWarn>
 
     <!-- Variables -->
-    <!--Keep version as 3 parts: major.minor.patch, no build or revision numbers-->
-    <!--Update this version whenever the server or plugin changes-->
-    <Var-Version>1.0.0</Var-Version>
+    <!-- The version is set in one place, package.xml at the repository's top, shared with the FreeCAD add-on: change it
+         there (major.minor.patch, no build or revision numbers) whenever the server, add-on or plugin changes. -->
+    <Var-Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../package.xml')), '&lt;version&gt;\s*(\d+\.\d+\.\d+)\s*&lt;/version&gt;').Groups[1].Value)</Var-Version>
     <Var-Title>FreeCAD-MCP-NET</Var-Title>
 
     <!-- Basic Assembly Metadata -->
@@ -45,6 +45,15 @@
     <PublishSingleFile>true</PublishSingleFile>
     <DebugType>none</DebugType>
   </PropertyGroup>
+
+  <Target Name="CheckVersion" BeforeTargets="Build">
+    <Error Condition="'$(Var-Version)' == ''" Text="No major.minor.patch &lt;version&gt; found in package.xml at the repository's top." />
+  </Target>
+
+  <ItemGroup>
+    <!-- The plugin's skill doubles as the server's modeling_strategy prompt: one text, embedded in the exe -->
+    <EmbeddedResource Include="..\plugin\skills\freecad-modeling\SKILL.md" LogicalName="modeling-guide.md" Link="Prompts\SKILL.md" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.0" />

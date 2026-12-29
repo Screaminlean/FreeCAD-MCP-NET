@@ -1,0 +1,77 @@
+# Pushing a tag such as v1.0.0 builds the Windows and Linux packages and publishes them as a GitHub release.
+# The tag must match <version> in package.xml, the single source of the project's version.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  create:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the tag matches package.xml
+        shell: bash
+        run: |
+          version=$(sed -n 's:.*<version>[[:space:]]*\([0-9]*\.[0-9]*\.[0-9]*\)[[:space:]]*</version>.*:\1:p' package.xml | head -1)
+          if [ -z "$version" ]; then echo "No <version> in package.xml."; exit 1; fi
+          if [ "${{ github.ref_name }}" != "v$version" ]; then
+            echo "Tag ${{ github.ref_name }} does not match package.xml's version $version. Change <version> or tag v$version."; exit 1
+          fi
+          echo "Releasing $version"
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" --title "FreeCAD-MCP-NET ${{ github.ref_name }}" --generate-notes --verify-tag
+
+  packages:
+    needs: create
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+            exe: FreeCAD-MCP-NET.exe
+          - os: ubuntu-latest
+            rid: linux-x64
+            exe: FreeCAD-MCP-NET
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Publish (Release)
+        run: dotnet publish FreeCAD-MCP-NET/FreeCAD-MCP-NET.csproj -c Release -r ${{ matrix.rid }} -warnaserror -o publish/server
+
+      - name: Server lists its tools over stdio
+        run: python tests/server/check_tools.py publish/server/${{ matrix.exe }}
+
+      - name: Add-on token handling (no FreeCAD needed)
+        run: python tests/addon/test_token.py
+
+      - name: Build the packages
+        run: python build_packages.py publish/server publish/packages ${{ matrix.rid }}
+
+      # The add-on and the plugin are the same on every platform: the Windows job uploads them
+      - name: Upload to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd publish/packages
+          if [ "${{ matrix.rid }}" = "win-x64" ]; then files=(*); else files=(FreeCAD-MCP-NET-${{ matrix.rid }}-*); fi
+          gh release upload "${{ github.ref_name }}" "${files[@]}"

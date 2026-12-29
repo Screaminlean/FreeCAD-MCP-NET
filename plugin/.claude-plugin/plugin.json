@@ -1,0 +1,11 @@
+{
+  "name": "freecad-mcp-net",
+  "version": "__VERSION__",
+  "description": "How to model parts and assemblies in FreeCAD with the FreeCAD-MCP-NET tools: fully defined sketches, features, sweeps, holes, patterns, assemblies, and rebuilding from PDF or DXF drawings.",
+  "author": {
+    "name": "Screaminlean"
+  },
+  "homepage": "https://github.com/Screaminlean/FreeCAD-MCP-NET",
+  "license": "MPL-2.0",
+  "keywords": ["freecad", "cad", "mcp", "modeling"]
+}

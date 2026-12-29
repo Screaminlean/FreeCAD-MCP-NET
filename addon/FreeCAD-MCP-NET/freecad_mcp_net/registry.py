@@ -7,11 +7,30 @@ operation fails or leaves a feature in error the whole transaction is undone, so
 """
 
 import inspect
+import os
+import re
 
 import FreeCAD as App
 
 PROTOCOL_VERSION = 1
-ADDON_VERSION = "0.1.0"
+
+
+def _version():
+    """The project's version, from the package.xml that FreeCAD loaded the add-on through: the repository's or the
+    release's top folder, two levels above this add-on's folder (addon/FreeCAD-MCP-NET). The one source of the version."""
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for folder in (here, os.path.dirname(here), os.path.dirname(os.path.dirname(here))):
+        try:
+            with open(os.path.join(folder, "package.xml"), encoding="utf-8") as f:
+                m = re.search(r"<version>\s*([^<\s]+)\s*</version>", f.read())
+        except OSError:
+            continue
+        if m:
+            return m.group(1)
+    return "unknown"
+
+
+ADDON_VERSION = _version()
 
 
 class OpError(Exception):

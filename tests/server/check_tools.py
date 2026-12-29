@@ -45,6 +45,7 @@ try:
     send({"jsonrpc": "2.0", "method": "notifications/initialized"})
     tools = {t["name"] for t in request(2, "tools/list")["tools"]}
     prompts = {p["name"] for p in request(3, "prompts/list")["prompts"]}
+    guide = request(4, "prompts/get", {"name": "modeling_strategy"})["messages"][0]["content"]["text"] if "modeling_strategy" in prompts else ""
 finally:
     proc.kill()
 
@@ -53,8 +54,10 @@ if tools != EXPECTED:
     problems.append(f"tools differ: missing {sorted(EXPECTED - tools)}, unexpected {sorted(tools - EXPECTED)}")
 if "modeling_strategy" not in prompts:
     problems.append("the modeling_strategy prompt is missing")
+if not guide.startswith("# Modeling parts in FreeCAD") or "## Workflow" not in guide or "name: freecad-modeling" in guide:
+    problems.append("the modeling_strategy prompt is not the plugin's SKILL.md without its front matter")
 if "draw_shapes" not in init.get("instructions", ""):
     problems.append("the server instructions are missing")
 if problems:
     sys.exit("FAIL " + "; ".join(problems))
-print(f"PASS {len(tools)} tools, the prompt and the instructions are listed.")
+print(f"PASS {len(tools)} tools, the prompt (from SKILL.md) and the instructions are listed.")
