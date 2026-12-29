@@ -48,6 +48,18 @@ class _Dim:
 
 # --- shapes in a sketch ----------------------------------------------------------------------------------------------
 
+def internal(s):
+    """A spline's own construction geometry: {geometry: (spline, "control point" | "through point", number from 1)}."""
+    out, counts = {}, {}
+    for c in s.Constraints:
+        if c.Type == "InternalAlignment" and 0 <= c.Second < len(s.Geometry) \
+                and type(s.Geometry[c.Second]).__name__ == "BSplineCurve":
+            role = "control point" if type(s.Geometry[c.First]).__name__ == "Circle" else "through point"
+            n = counts[(c.Second, role)] = counts.get((c.Second, role), 0) + 1
+            out[c.First] = (c.Second, role, n)
+    return out
+
+
 def shape_kind(s, g):
     name = _SHAPE_NAMES.get(type(s.Geometry[g]).__name__, type(s.Geometry[g]).__name__.lower())
     return "centerline" if name == "line" and s.getConstruction(g) else name
@@ -78,6 +90,11 @@ def _element(s, g, pos):
         return "the sketch's vertical axis", None
     if g < 0:
         return "external geometry", None
+    part = internal(s).get(g)
+    if part:
+        spline, role, n = part
+        pos = 3 if role == "control point" else 1
+        return f"{role} {n} of spline {spline + 1}", _point(s, g, pos)
     base = f"{shape_kind(s, g)} {g + 1}"
     if pos == 0 or shape_kind(s, g) == "point":
         return base, _point(s, g, 1) if shape_kind(s, g) == "point" else None
@@ -88,9 +105,16 @@ def _element(s, g, pos):
 def shapes(s):
     """Every shape in the sketch, numbered from 1, with its points in sketch coordinates."""
     out = []
+    parts = internal(s)
     for g, geo in enumerate(s.Geometry):
         kind = shape_kind(s, g)
         row = {"shape": g + 1, "type": kind, "construction": bool(s.getConstruction(g))}
+        if g in parts:
+            spline, role, n = parts[g]
+            row.update(type=f"spline {role}", spline=spline + 1, number=n,
+                       point=_point(s, g, 3 if role == "control point" else 1))
+            out.append(row)
+            continue
         if kind in ("line", "centerline"):
             row.update(start=_point(s, g, 1), end=_point(s, g, 2), length=round(geo.length(), 6))
         elif kind == "circle":
@@ -101,6 +125,11 @@ def shapes(s):
                        sweep_angle=round(math.degrees(a1 - a0), 6))
         elif kind == "point":
             row.update(point=_point(s, g, 1))
+        elif kind == "spline":
+            mine = sorted((n, h, role) for h, (sp, role, n) in parts.items() if sp == g)
+            row.update(start=_point(s, g, 1), end=_point(s, g, 2), length=round(geo.length(), 6),
+                       through=[_point(s, h, 1) for n, h, role in mine if role == "through point"],
+                       control_points=[_point(s, h, 3) for n, h, role in mine if role == "control point"])
         out.append(row)
     return out
 
@@ -319,7 +348,14 @@ def edit_sketch(sketch, remove=None, document=None):
         if len(picked) == count and model.users(s):
             raise OpError(f"That would empty {s.Label}, which {', '.join(u.Label for u in model.users(s))} use. "
                           "Delete or suppress those features instead.")
-        removed = [f"{shape_kind(s, g)} {g + 1}" for g in sorted(picked)]
+        parts = internal(s)
+        for g in picked:
+            if g in parts and parts[g][0] not in picked:
+                spline, role, n = parts[g]
+                raise OpError(f"Shape {g + 1} is {role} {n} of spline {spline + 1}, which goes with it: remove spline "
+                              f"{spline + 1} instead.")
+        removed = [f"{shape_kind(s, g)} {g + 1}" for g in sorted(picked) if g not in parts]
+        picked += [g for g, (spline, _, _) in parts.items() if spline in picked and g not in picked]
         s.delGeometries(sorted(picked))
         s.solve()
         doc.recompute()

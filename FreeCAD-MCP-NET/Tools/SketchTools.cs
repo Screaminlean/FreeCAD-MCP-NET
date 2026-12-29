@@ -43,7 +43,13 @@ public sealed class SketchTools(FreeCadSession fc)
         "Draw a whole profile into a sketch in one call, dimensioned and constrained so it comes out fully defined. Coordinates are the " +
         "sketch's own, in the length unit. Shapes: point {x, y}; line {x1, y1, x2, y2}; centerline (same fields; construction geometry, not part of the profile); " +
         "circle {x, y, radius}; rectangle {x1, y1, x2, y2} (opposite corners); arc {cx, cy, radius, start_angle, end_angle} in degrees, " +
-        "counter-clockwise from the sketch's x axis. Shapes that meet at a point are joined there automatically, so draw a closed outline " +
+        "counter-clockwise from the sketch's x axis; polygon {cx, cy, radius, sides, angle?}: a regular polygon of 3-100 sides, radius from " +
+        "the centre to its corners, the first corner at angle degrees (default 0); slot {cx, cy, pitch, radius, orientation?}: two half circles " +
+        "of radius whose centres are pitch apart, joined by straight sides, so it is pitch + 2 * radius long and 2 * radius wide, " +
+        "orientation horizontal (default) or vertical, or angle in degrees instead; rounded_rectangle {x1, y1, x2, y2, radius}: opposite " +
+        "corners, every corner rounded to radius, or radius_bl, radius_br, radius_tr, radius_tl for one corner each (0 leaves it sharp); " +
+        "spline {points}: a smooth curve through 3-200 points [x, y], dimensioned by those points and the control points next to its ends. " +
+        "Shapes that meet at a point are joined there automatically, so draw a closed outline " +
         "as lines and arcs that start where the last one ended. If the constraints would conflict, nothing is drawn. " +
         "Example: [{\"type\":\"rectangle\",\"x1\":0,\"y1\":0,\"x2\":40,\"y2\":20},{\"type\":\"circle\",\"x\":20,\"y\":10,\"radius\":3}]")]
     public Task<string> Draw(
@@ -75,7 +81,7 @@ public sealed class SketchTools(FreeCadSession fc)
         "points in sketch coordinates: a line's start and end, a circle's center and radius, an arc's center, radius, start, end and " +
         "sweep), its dimensions (names for set_dimensions), what it is attached to, which features use it and how well defined it is. " +
         "With remove, those shapes are deleted along with their constraints; the shapes after them are numbered down, so use the new " +
-        "reply's numbers next time. Add shapes to it with draw_shapes and this sketch's name; change sizes with set_dimensions. " +
+        "reply's numbers next time. A spline's control points and through points are listed after it as construction shapes; they go with it, so remove the spline itself. Add shapes to it with draw_shapes and this sketch's name; change sizes with set_dimensions. " +
         "A removal that leaves a feature unable to build is undone and the call fails.")]
     public Task<string> Edit(
         [Description("Sketch name from list_features, e.g. Base Outline or Vent Sketch")] string sketch,
