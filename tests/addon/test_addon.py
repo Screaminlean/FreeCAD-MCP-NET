@@ -816,6 +816,88 @@ sd = ok("set_dimensions", changes=[{"name": sweep["name"], "value": 120}])
 check("an arc sweep changes", sd["changed"][0]["after"] == 120 and sd["changed"][0]["unit"] == "deg", sd)
 ok("close_document", document=dm)
 
+# --- more shapes: polygons, slots, rounded rectangles and splines ------------------------------------------------------------------
+ms = ok("new_document", name="Shapes Test")["document"]
+
+
+def shape_pad(name, shapes, **kw):
+    """Draws the shapes in a new sketch on XY, pads it 5 mm and returns (draw reply, volume added); the pad is undone."""
+    ok("create_sketch", plane="XY", name=name)
+    dr = ok("draw_shapes", shapes=shapes, **kw)
+    p = ok("pad", depth=5, sketch=name)
+    ok("undo")
+    return dr, p["volume_change"]
+
+
+def full(dr):
+    return dr["definition"] == "fully_defined" and dr["degrees_of_freedom"] == 0
+
+
+dr, v = shape_pad("Hexagon", [{"type": "polygon", "cx": 0, "cy": 0, "radius": 10, "sides": 6}])
+check("a hexagon is fully defined and pads to its area", full(dr) and abs(v - 6 * math.sqrt(3) / 4 * 100 * 5) < 1e-3, (dr, v))
+dr, v = shape_pad("Pentagon", [{"type": "polygon", "cx": 30, "cy": 5, "radius": 6, "sides": 5, "angle": 17}])
+check("a pentagon off the origin, turned 17 degrees, is fully defined", full(dr) and abs(v - 2.5 * 36 * math.sin(2 * math.pi / 5) * 5) < 1e-3, (dr, v))
+hexdims = ok("list_dimensions", feature="Hexagon")["dimensions"]
+check("a polygon is sized by its circle's diameter", [x["value"] for x in hexdims if x["kind"] == "diameter"] == [20], hexdims)
+
+dr, v = shape_pad("Slot", [{"type": "slot", "cx": 0, "cy": 0, "pitch": 20, "radius": 4}])
+check("a slot on the origin is fully defined and pads to its area", full(dr) and abs(v - (20 * 8 + math.pi * 16) * 5) < 1e-3, (dr, v))
+dr, v = shape_pad("Upright Slot", [{"type": "slot", "cx": 40, "cy": 10, "pitch": 12, "radius": 3, "orientation": "vertical"}])
+check("a vertical slot off the origin is fully defined", full(dr) and abs(v - (12 * 6 + math.pi * 9) * 5) < 1e-3, (dr, v))
+dr, v = shape_pad("Angled Slot", [{"type": "slot", "cx": -40, "cy": 20, "pitch": 15, "radius": 2, "angle": 30}])
+check("a slot at 30 degrees is fully defined", full(dr) and abs(v - (15 * 4 + math.pi * 4) * 5) < 1e-3, (dr, v))
+sl = {x["kind"]: x["value"] for x in ok("list_dimensions", feature="Slot")["dimensions"]}
+check("a slot is dimensioned by its radius and pitch", sl.get("radius") == 4 and sl.get("distance") == 20, sl)
+
+dr, v = shape_pad("Rounded", [{"type": "rounded_rectangle", "x1": 0, "y1": 0, "x2": 40, "y2": 20, "radius": 3}])
+check("a rounded rectangle is fully defined and pads to its area", full(dr) and abs(v - (800 - (4 - math.pi) * 9) * 5) < 1e-3, (dr, v))
+radii = [x for x in ok("list_dimensions", feature="Rounded")["dimensions"] if x["kind"] == "radius"]
+check("one shared radius is one dimension", len(radii) == 1 and radii[0]["value"] == 3, radii)
+dr, v = shape_pad("Two Corners", [{"type": "rounded_rectangle", "x1": -10, "y1": 5, "x2": 30, "y2": 25, "radius_bl": 2, "radius_tr": 5}])
+check("a rounded rectangle with two corners rounded, two sharp", full(dr)
+      and abs(v - (800 - (4 - math.pi) * 4 / 4 - (4 - math.pi) * 25 / 4) * 5) < 1e-3, (dr, v))
+
+PROFILE = [{"type": "line", "x1": 0, "y1": 0, "x2": 30, "y2": 0}, {"type": "line", "x1": 30, "y1": 0, "x2": 30, "y2": 10},
+           {"type": "spline", "points": [[30, 10], [20, 15], [10, 8], [0, 12]]}, {"type": "line", "x1": 0, "y1": 12, "x2": 0, "y2": 0}]
+dr, v = shape_pad("Wave", PROFILE)
+check("a spline joined into a closed outline is fully defined and pads", full(dr) and 1000 < v < 2000, (dr, v))
+dr, _ = shape_pad("Three Points", [{"type": "spline", "points": [[5, 5], [10, 15], [20, 5]]},
+                                  {"type": "line", "x1": 20, "y1": 5, "x2": 5, "y2": 5}])
+check("a spline through three points is fully defined", full(dr), dr)
+es = ok("edit_sketch", sketch="Wave")
+spline = es["shapes"][2]
+parts = [x for x in es["shapes"] if x.get("spline") == 3]
+check("edit_sketch lists a spline with the points it passes through and its control points", spline["type"] == "spline"
+      and spline["through"] == [[30, 10], [20, 15], [10, 8], [0, 12]] and len(spline["control_points"]) == 6
+      and len(parts) == 10 and all(x["construction"] for x in parts), es["shapes"][:4])
+through = [x for x in es["dimensions"] if "through point 2 of spline 3" in x["measures"]]
+check("a spline's through points are its dimensions, in words", len(through) == 2, [x["measures"] for x in es["dimensions"]])
+sd = ok("set_dimensions", changes=[{"name": next(x["name"] for x in through if x["kind"] == "vertical"), "value": 18}])
+check("moving a spline's through point keeps the sketch fully defined",
+      ok("edit_sketch", sketch="Wave")["shapes"][2]["through"][1] == [20, 18] and sd["sketches"][0]["definition"] == "fully_defined", sd)
+r = call("edit_sketch", sketch="Wave", remove=[parts[0]["shape"]])
+check("a spline's control point cannot be removed alone", not r["ok"] and "remove spline 3" in r["error"]["message"], r)
+es = ok("edit_sketch", sketch="Wave", remove=[3])
+check("removing a spline takes its control points with it", es["removed"] == ["spline 3"] and len(es["shapes"]) == 3, es)
+
+dr = ok("draw_shapes", sketch="Slot", unit="inch", shapes=[{"type": "slot", "cx": 3, "cy": 3, "pitch": 1, "radius": 0.25}])
+inch = {x["kind"]: x["value"] for x in ok("list_dimensions", feature="Slot", unit="inch")["dimensions"][-5:]}
+check("a slot in inches", full(dr) and abs(inch.get("radius", 0) - 0.25) < 1e-9 and abs(inch.get("distance", 0) - 1) < 1e-9, inch)
+es = call("edit_sketch", sketch="Slot", remove=[5, 6, 7, 8], unit="inch")
+check("edit_sketch's shape numbers are not converted to inches", es["ok"] and len(es["result"]["shapes"]) == 4, es)
+
+for bad, says in (({"type": "polygon", "radius": 5, "sides": 2}, "3 to 100"),
+                  ({"type": "slot", "pitch": 0, "radius": 2}, "more than 0"),
+                  ({"type": "slot", "pitch": 5, "radius": 2, "orientation": "diagonal"}, "horizontal or vertical"),
+                  ({"type": "rounded_rectangle", "x1": 0, "y1": 0, "x2": 10, "y2": 5, "radius": 3}, "no straight left edge"),
+                  ({"type": "rounded_rectangle", "x1": 0, "y1": 0, "x2": 10, "y2": 5}, "radius above 0"),
+                  ({"type": "spline", "points": [[0, 0], [1, 1]]}, "at least 3"),
+                  ({"type": "spline", "points": [[0, 0], [1, 1], [1, 1]]}, "the same")):
+    r = call("draw_shapes", sketch="Hexagon", shapes=[bad])
+    check(f"draw_shapes refuses a bad {bad['type']}: {says}", not r["ok"] and says in r["error"]["message"], r)
+check("the refusals drew nothing", len(ok("edit_sketch", sketch="Hexagon")["shapes"]) == 7)
+ok("close_document", document=ms)
+
 o = ok("open_document", path=path)
 check("the saved file opens again with its names", any(x["name"] == "Vent" for x in ok("list_features", document=o["document"])["features"]))
 ok("close_document", document=o["document"])

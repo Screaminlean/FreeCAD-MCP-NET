@@ -30,6 +30,8 @@ public static class ModelingPrompt
            convert model coordinates to sketch coordinates with them.
         3. Draw the whole profile in one `draw_shapes` call. It dimensions every point from the sketch origin and joins shapes that meet,
            so the sketch comes out fully defined. A closed outline is lines and arcs that each start where the last ended.
+           For a common outline use the shape for it rather than lines and arcs: `polygon` (hexagon nut, bolt head), `slot`,
+           `rounded_rectangle`, and `spline` for a smooth curve through points.
         4. `extrude_sketch` to add material, `cut_extrude` to remove it (through_all for a hole through the part).
            Check volume_change in the reply: zero means the feature missed the part.
         5. `fillet_edges` / `chamfer_edges` with edge `point`s from `get_geometry`. Do these last: they change the edges.
