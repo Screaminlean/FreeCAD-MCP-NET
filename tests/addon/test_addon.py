@@ -898,6 +898,108 @@ for bad, says in (({"type": "polygon", "radius": 5, "sides": 2}, "3 to 100"),
 check("the refusals drew nothing", len(ok("edit_sketch", sketch="Hexagon")["shapes"]) == 7)
 ok("close_document", document=ms)
 
+# --- 3D sketches and helixes ------------------------------------------------------------------------------------------------
+pd = ok("new_document", name="Paths Test")["document"]
+s3 = ok("create_3d_sketch", name="Pipe Route")
+check("create_3d_sketch makes a named, empty 3D sketch in a new body", s3["sketch"] == "Pipe Route" and s3["body"], s3)
+r = call("sweep", path="Pipe Route", circle_diameter=4)
+check("an empty 3D sketch cannot be swept along", not r["ok"] and "empty" in r["error"]["message"], r)
+dr = ok("draw_3d_shapes", shapes=[{"type": "polyline", "points": [[0, 0, 0], [50, 0, 0], [50, 40, 0], [50, 40, 30]], "fillet_radius": 8}])
+check("a filleted polyline: three segments and two corner arcs in one chain", dr["edges"] == 5 and dr["one_chain"] and not dr["closed"]
+      and dr["start"] == [0, 0, 0] and dr["end"] == [50, 40, 30] and abs(dr["length"] - (120 - 4 * 8 + 2 * math.pi * 8 / 4 * 2) / 1) < 1e-6
+      and "notes" not in dr, dr)
+sw = ok("sweep", path="Pipe Route", circle_diameter=4)
+check("sweep along a 3D sketch: the volume is the section times the length", abs(sw["volume_change"] - math.pi * 4 * dr["length"]) < 1e-3
+      and sw["path"] == "Pipe Route" and sw["path_length"] == dr["length"], sw)
+r = call("draw_3d_shapes", sketch="Pipe Route", shapes=[{"type": "line", "points": [[0, 0, 0], [0, 0, 10]]}])
+check("a used 3D sketch cannot be drawn in", not r["ok"] and "already used" in r["error"]["message"], r)
+ok("close_document", document=pd)
+
+pd = ok("new_document", name="Sharp Path")["document"]
+ok("create_3d_sketch")
+dr = ok("draw_3d_shapes", shapes=[{"type": "polyline", "points": [[0, 0, 0], [30, 0, 0], [30, 30, 0], [30, 30, 30]]}])
+check("sharp corners are counted in a note", dr["edges"] == 3 and any("2 sharp corner" in n for n in dr.get("notes", [])), dr)
+sw = ok("sweep", path="3D Sketch", circle_diameter=4)
+check("a sweep mitres sharp corners and runs the whole path", abs(sw["volume_change"] - math.pi * 4 * 90) < 1e-3, sw)
+ok("close_document", document=pd)
+
+pd = ok("new_document", name="Mixed Path")["document"]
+ok("create_3d_sketch", name="Route")
+dr = ok("draw_3d_shapes", shapes=[{"type": "line", "points": [[0, 0, 0], [30, 0, 0]]},
+                                  {"type": "spline", "points": [[30, 0, 0], [45, 0, 5], [55, 10, 15], [60, 25, 20]]}])
+check("a line and a spline from its end are one chain", dr["one_chain"] and dr["edges"] == 2 and dr["end"] == [60, 25, 20], dr)
+sw = ok("sweep", path="Route", circle_diameter=2)
+check("a spline joined to a line leaves in its direction, so the sweep does not kink", abs(sw["volume_change"] - math.pi * dr["length"]) < 1e-3, sw)
+ok("create_3d_sketch", name="Gappy")
+dr = ok("draw_3d_shapes", shapes=[{"type": "line", "points": [[0, 0, 50], [30, 0, 50]]}, {"type": "line", "points": [[40, 0, 50], [50, 0, 50]]}])
+check("shapes that do not join are not one chain, with a note", not dr["one_chain"] and any("end to end" in n for n in dr["notes"]), dr)
+r = call("sweep", path="Gappy", circle_diameter=2)
+check("sweep refuses a path that is not one chain", not r["ok"] and "one chain" in r["error"]["message"], r)
+ok("create_3d_sketch", name="Loop")
+dr = ok("draw_3d_shapes", shapes=[{"type": "polyline", "closed": True, "points": [[0, 0, 100], [40, 0, 100], [40, 40, 120], [0, 40, 120]], "fillet_radius": 5}])
+check("a closed polyline is one closed chain", dr["one_chain"] and dr["closed"] and dr["edges"] == 8, dr)
+dr = ok("draw_3d_shapes", sketch="Loop", unit="inch", shapes=[{"type": "spline", "closed": True, "points": [[0, 0, 6], [1, 0, 6], [1, 1, 6.5]]}])
+check("draw_3d_shapes in inches", dr["unit"] == "in" and dr["shapes"] == 2, dr)
+for bad, says in (({"type": "polyline", "points": [[0, 0, 0]]}, "2-200"),
+                  ({"type": "line", "points": [[0, 0, 0], [1, 1, 1], [2, 2, 2]]}, "exactly 2"),
+                  ({"type": "polyline", "points": [[0, 0, 0], [2, 0, 0], [2, 2, 0]], "fillet_radius": 5}, "too big"),
+                  ({"type": "spline", "points": [[0, 0, 0], [0, 0, 0]]}, "the same"),
+                  ({"type": "polyline", "closed": True, "points": [[0, 0, 0], [1, 0, 0]]}, "3-200"),
+                  ({"type": "arc", "points": []}, "unknown type")):
+    r = call("draw_3d_shapes", sketch="Gappy", shapes=[bad])
+    check(f"draw_3d_shapes refuses a bad {bad['type']}: {says}", not r["ok"] and says in r["error"]["message"], r)
+r = call("draw_3d_shapes", sketch="Nowhere", shapes=[{"type": "line", "points": [[0, 0, 0], [1, 0, 0]]}])
+check("an unknown 3D sketch is refused, naming those there are", not r["ok"] and "Route" in r["error"]["message"], r)
+ok("close_document", document=pd)
+
+pd = ok("new_document", name="Spring Test")["document"]
+ok("create_sketch", plane="XY", name="Spring Circle")
+ok("draw_shapes", shapes=[{"type": "circle", "x": 0, "y": 0, "radius": 15}])
+hx = ok("helix", pitch=10, revolutions=5)
+check("helix from two of pitch, revolutions and height, named from its values", hx["helix"] == "Helix 5 Turns 10mm Pitch"
+      and hx["height"] == 50 and hx["radius"] == 15 and hx["axis"] == [0, 0, 1] and hx["start"] == [15, 0, 0]
+      and hx["handed"] == "right" and abs(hx["path_length"] - 5 * math.hypot(2 * math.pi * 15, 10)) < 1e-3, hx)
+r = call("helix", sketch="Spring Circle", pitch=10, revolutions=5)
+check("a sketch already holding a helix is refused", not r["ok"] and "already has the helix" in r["error"]["message"], r)
+sw = ok("sweep", path=hx["helix"], circle_diameter=3)
+spring = math.pi * 2.25 * 5 * math.hypot(2 * math.pi * 15, 10)
+check("a spring: a round wire swept along the helix", abs(sw["volume_change"] - spring) < 1e-3, sw)
+dia = next(x for x in ok("list_dimensions", feature="Spring Circle")["dimensions"] if x["kind"] == "diameter")
+sd = ok("set_dimensions", changes=[{"name": dia["name"], "value": 40}])
+check("the helix follows its circle's diameter, and the spring with it", abs(sd["volume_after"] - math.pi * 2.25 * 5 * math.hypot(2 * math.pi * 20, 10)) < 1e-3, sd)
+kinds = {f["name"]: f["type"] for f in ok("list_features")["features"]}
+check("the helix shows in the body under its name", kinds.get("Helix 5 Turns 10mm Pitch") == "SubShapeBinder", kinds)
+ok("create_sketch", plane="XZ", name="Coil Circle")
+ok("draw_shapes", shapes=[{"type": "circle", "x": 100, "y": 20, "radius": 10}])
+hx = ok("helix", height=30, revolutions=3, clockwise=True, reverse=True, start_angle=90, taper_angle=5, taper_outward=True, name="Coil Path")
+check("a named, left-handed, reversed, tapered helix starting at 90 degrees", hx["helix"] == "Coil Path" and hx["handed"] == "left"
+      and hx["pitch"] == 10 and hx["start"] == [100, 0, 30] and hx["center"] == [100, 0, 20] and hx["taper_angle"] == 5, hx)
+check("a named helix names its sketch only if it still has FreeCAD's name", any(s["sketch"] == "Coil Circle" for s in ok("check_sketches")["sketches"]))
+ok("create_sketch", plane="XY", name="Inch Circle")
+ok("draw_shapes", shapes=[{"type": "circle", "x": 0, "y": 8, "radius": 0.5}], unit="inch")
+hi = ok("helix", pitch=0.25, height=1, unit="inch")
+check("a helix in inches", abs(hi["height"] - 1) < 1e-9 and abs(hi["pitch"] - 0.25) < 1e-9 and abs(hi["radius"] - 0.5) < 1e-9
+      and hi["revolutions"] == 4 and hi["helix"] == "Helix 4 Turns 0.25in Pitch", hi)
+for bad, says in ((dict(pitch=1), "two of"), (dict(pitch=1, revolutions=2, height=3), "not all three"),
+                  (dict(height=100, pitch=5, taper_angle=10), "narrows"), (dict(pitch=1, revolutions=2, taper_angle=95), "90")):
+    ok("create_sketch", plane="XY")
+    ok("draw_shapes", shapes=[{"type": "circle", "x": 0, "y": 300, "radius": 5}])
+    r = call("helix", **bad)
+    check(f"helix refuses: {says}", not r["ok"] and says in r["error"]["message"], r)
+ok("create_sketch", plane="XY", name="Two Circles")
+ok("draw_shapes", shapes=[{"type": "circle", "x": 0, "y": 400, "radius": 5}, {"type": "circle", "x": 0, "y": 420, "radius": 5}])
+r = call("helix", pitch=1, revolutions=2)
+check("helix needs a sketch with one circle", not r["ok"] and "one circle" in r["error"]["message"], r)
+hpath = os.path.join(tempfile.gettempdir(), "fcmcpnet_spring.FCStd")
+ok("save_document", path=hpath)
+ok("close_document", document=pd)
+o = ok("open_document", path=hpath)
+again = {f["name"]: f["type"] for f in ok("list_features", document=o["document"])["features"]}
+check("a saved spring opens again with its helix", again.get("Helix 5 Turns 10mm Pitch") == "SubShapeBinder"
+      and abs(ok("get_model_summary", document=o["document"])["total_volume"] - math.pi * 2.25 * 5 * math.hypot(2 * math.pi * 20, 10)) < 1e-3, again)
+ok("close_document", document=o["document"])
+os.remove(hpath)
+
 o = ok("open_document", path=path)
 check("the saved file opens again with its names", any(x["name"] == "Vent" for x in ok("list_features", document=o["document"])["features"]))
 ok("close_document", document=o["document"])
@@ -1014,7 +1116,8 @@ ok("save_document")
 ok("close_document")
 for d in ok("list_documents"):
     if d["label"] in ("Plate", "Pin", "Block"):
-        ok("close_document", document=d["document"])
+        r = call("close_document", document=d["document"])   # one may have closed with another
+        assert r["ok"] or r["error"]["code"] == "no_document", r
 o = ok("open_document", path=apath)
 re = ok("list_components", document=o["document"])
 check("a saved assembly opens with its components and mates", [c["name"] for c in re["components"]] == ["Plate-1", "Block-1", "Block-2"]
@@ -1022,7 +1125,8 @@ check("a saved assembly opens with its components and mates", [c["name"] for c i
 ok("close_document", document=o["document"])
 for d in ok("list_documents"):
     if d["label"] in ("Plate", "Pin", "Block"):
-        ok("close_document", document=d["document"])
+        r = call("close_document", document=d["document"])   # one may have closed with another
+        assert r["ok"] or r["error"]["code"] == "no_document", r
 for f in os.listdir(folder):
     os.remove(os.path.join(folder, f))
 os.rmdir(folder)

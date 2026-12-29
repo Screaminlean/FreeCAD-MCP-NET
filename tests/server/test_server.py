@@ -67,9 +67,9 @@ expected = {"get_freecad_info", "create_new_part", "open_document", "save_docume
             "linear_pattern", "circular_pattern", "mirror_features",
             "list_materials", "set_material", "create_plane",
             "create_checkpoint", "list_checkpoints", "rollback_to_checkpoint", "delete_checkpoint",
-            "sweep", "loft", "set_units", "get_document_info", "edit_sketch", "list_dimensions", "set_dimensions", "read_dxf", "dxf_to_sketch", "export_dxf",
+            "sweep", "loft", "create_3d_sketch", "draw_3d_shapes", "helix", "set_units", "get_document_info", "edit_sketch", "list_dimensions", "set_dimensions", "read_dxf", "dxf_to_sketch", "export_dxf",
             "create_new_assembly", "insert_component", "move_component", "list_components", "get_component_faces", "add_mate", "edit_mate", "remove_from_assembly", "check_assembly"}
-check("all 58 tools are listed", set(names) == expected, set(names) ^ expected)
+check("all 61 tools are listed", set(names) == expected, set(names) ^ expected)
 check("the modelling prompt is listed", any(p["name"] == "modeling_strategy" for p in rpc("prompts/list")["prompts"]))
 
 def no_token_server(token_text):
@@ -218,6 +218,25 @@ text, sm = ok("set_material", material="Steel-Generic")
 text2, summ = ok("get_model_summary")
 check("set_material over MCP, and the mass in get_model_summary", sm["density_kg_m3"] == 7900 and summ["total_mass_kg"] > 0
       and abs(summ["total_mass_kg"] - summ["total_volume"] * 7.9e-6) < 1e-6 and ", mass " in text2 and " kg." in text2, (text, text2))
+ok("close_document")
+
+# 3D sketches and helixes
+ok("create_new_part", name="Spring")
+ok("create_sketch", plane="XY", name="Coil")
+ok("draw_shapes", shapes=[{"type": "circle", "x": 0, "y": 0, "radius": 10}])
+text, hx = ok("helix", pitch=6, revolutions=4)
+check("helix over MCP", hx["helix"] == "Helix 4 Turns 6mm Pitch" and hx["height"] == 24 and hx["axis"] == [0, 0, 1]
+      and "right-handed" in text, text)
+text, sw = ok("sweep", path=hx["helix"], circle_diameter=2)
+check("sweep along a helix over MCP", abs(sw["volume_change"] - math.pi * 4 * math.hypot(2 * math.pi * 10, 6)) < 0.5, text)
+ok("close_document")
+ok("create_new_part", name="Pipe")
+text, s3 = ok("create_3d_sketch", name="Pipe Route")
+check("create_3d_sketch over MCP", s3["sketch"] == "Pipe Route" and "draw_3d_shapes" in text, text)
+text, d3 = ok("draw_3d_shapes", shapes=[{"type": "polyline", "points": [[10, 0, 0], [10, -20, 0], [30, -20, 15]], "fillet_radius": 4}])
+check("draw_3d_shapes over MCP", d3["one_chain"] and d3["edges"] == 3 and "one chain" in text, text)
+text, sp = ok("sweep", path="Pipe Route", circle_diameter=2)
+check("sweep along a 3D sketch over MCP", abs(sp["volume_change"] - math.pi * d3["length"]) < 1e-3, text)
 ok("close_document")
 
 # units: the session's unit, and a tool's own unit

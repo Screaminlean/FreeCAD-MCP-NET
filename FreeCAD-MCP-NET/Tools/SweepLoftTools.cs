@@ -17,8 +17,9 @@ public sealed class SweepLoftTools(FreeCadSession fc)
 
     /// <summary>MCP tool <c>sweep</c>.</summary>
     [McpServerTool(Name = "sweep"), Description(
-        "Sweep a profile along a path, as a boss or a cut: a pipe, handle, rail or groove. The path is its own sketch: lines and arcs end " +
-        "to end (e.g. draw_shapes lines plus a tangent arc), open or closed, on any plane. The profile is a closed sketch on a plane that " +
+        "Sweep a profile along a path, as a boss or a cut: a pipe, handle, rail, groove, spring or coil. The path is its own sketch: lines and " +
+        "arcs end to end (e.g. draw_shapes lines plus a tangent arc), open or closed, on any plane; or a 3D sketch (create_3d_sketch) for a " +
+        "path that bends in several directions; or a helix (helix) for a spring or coil. Sharp corners in the path are mitred. The profile is a closed sketch on a plane that " +
         "crosses the path at its start, normally normal to it (create_plane with normal_to_edge, or an offset plane), or leave profile " +
         "empty and give circle_diameter for a round profile centred on the path: the tool then draws that profile itself, fully defined. " +
         "The path's bends must be wider than the profile's half-width, so the profile does not cut into itself. A sweep that does not meet " +
@@ -26,7 +27,7 @@ public sealed class SweepLoftTools(FreeCadSession fc)
         "both-ways sweep. Verify with the reply's volume_change: a circle of diameter d swept along a path of length L (path_length) " +
         "adds pi*d²/4*L.")]
     public Task<string> Sweep(
-        [Description("The path sketch's name, from list_features")] string path,
+        [Description("The path's name, from list_features: a sketch, a 3D sketch or a helix")] string path,
         [Description("The profile sketch's name. Leave empty and give circle_diameter for a round profile")] string? profile = null,
         [Description("Diameter in the length unit of a round profile centred on the path, instead of a profile sketch")] double? circle_diameter = null,
         [Description("Cut material instead of adding it (default false)")] bool cut = false,
