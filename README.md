@@ -44,8 +44,9 @@ Two pieces: the add-on, inside FreeCAD, and the server, which your MCP client st
 
 With FreeCAD's **Addon Manager** (Tools > Addon manager), until the add-on is in FreeCAD's own list:
 
-1. Open the Addon Manager's settings (the gear, or Edit > Preferences > Addon Manager) and, under **Custom repositories**, add `https://github.com/Screaminlean/FreeCAD-MCP-NET` with branch `main`.
-2. Find **FreeCAD-MCP-NET** in the Addon Manager, click **Install**, and restart FreeCAD. Updates then come through the Addon Manager too.
+1. Close the Addon Manager if it is open, then go to **Edit > Preferences** and pick **Addon Manager** in the list on the left. (The gear in the Addon Manager window only opens folders; the setting is not there.)
+2. Under **Custom repositories**, click the **+** button, enter `https://github.com/Screaminlean/FreeCAD-MCP-NET` as the URL and `main` as the branch, and click **OK** to close Preferences.
+3. Open the Addon Manager again (Tools > Addon manager), find **FreeCAD-MCP-NET**, click **Install**, and restart FreeCAD. Updates then come through the Addon Manager too.
 
 Or by hand: download `FreeCAD-MCP-NET-addon-<version>.zip` from the [latest release](https://github.com/Screaminlean/FreeCAD-MCP-NET/releases/latest) and unzip it into FreeCAD's `Mod` folder (create `Mod` if it is not there yet), so that you have `Mod/FreeCAD-MCP-NET/package.xml`:
 
@@ -57,7 +58,7 @@ In FreeCAD's Python console, `App.getUserAppDataDir()` shows the folder that hol
 
 Then:
 
-1. Restart FreeCAD and switch to the **MCP (.NET)** workbench.
+1. Restart FreeCAD and switch to the **MCP (.NET)** workbench: pick it from the workbench drop-down in the toolbar, or from **View > Workbench**. It adds an **MCP** menu; it has no toolbar buttons of its own.
 2. Choose **MCP > Start MCP server**. The report view shows `FreeCAD-MCP-NET <version> listening on 127.0.0.1:9890 (token required).`
    Tick **MCP > Start server with FreeCAD** to have it start every time.
 
