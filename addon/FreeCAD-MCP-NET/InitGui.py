@@ -1,11 +1,7 @@
 """FreeCAD-MCP-NET add-on: a small workbench with commands to start and stop the server, and auto-start if set."""
 
-import os
-
 import FreeCAD as App
 import FreeCADGui as Gui
-
-_HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.path.join(App.getUserAppDataDir(), "Mod", "FreeCAD-MCP-NET")
 
 
 class _StartServer:

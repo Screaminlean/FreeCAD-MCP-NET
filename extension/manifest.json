@@ -1,0 +1,50 @@
+{
+  "manifest_version": "0.2",
+  "name": "freecad-mcp-net",
+  "display_name": "FreeCAD (.NET)",
+  "version": "__VERSION__",
+  "description": "Model parts and assemblies in a running FreeCAD: fully defined sketches, features, sweeps, holes, patterns, materials, assemblies, and PDF and DXF drawings.",
+  "long_description": "A C# / .NET MCP server that drives FreeCAD 1.0 or newer through the FreeCAD-MCP-NET add-on, which runs inside FreeCAD and listens on this computer only, with a token. Create parts and assemblies, sketch on planes or faces with every sketch fully defined (lines, arcs, circles, rectangles, polygons, slots, rounded rectangles and splines), make reference planes, pad, pocket, revolve, sweep along 2D and 3D paths and helixes (springs, bent tube) and loft, add standard holes, pattern and mirror features, fillet and chamfer edges, set materials and read the mass, change any dimension or feature setting later, roll back to checkpoints, read PDF drawings, turn DXF outlines into sketches and export DXF, STEP and STL. Assemblies use FreeCAD's own Assembly workbench: insert parts, mate them by faces and check for interference. Every call is one undo step and is undone as a whole if it fails. Install the FreeCAD-MCP-NET add-on in FreeCAD (from the Addon Manager or the release's add-on zip) and start its server from the MCP (.NET) workbench. The server is self-contained and needs no separate .NET install.",
+  "author": {
+    "name": "Screaminlean",
+    "url": "https://github.com/Screaminlean"
+  },
+  "homepage": "https://github.com/Screaminlean/FreeCAD-MCP-NET",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Screaminlean/FreeCAD-MCP-NET"
+  },
+  "license": "MPL-2.0",
+  "keywords": ["freecad", "cad", "3d", "mechanical", "modeling"],
+  "icon": "icon.png",
+  "server": {
+    "type": "binary",
+    "entry_point": "server/FreeCAD-MCP-NET.exe",
+    "mcp_config": {
+      "command": "${__dirname}/server/FreeCAD-MCP-NET.exe",
+      "args": [],
+      "env": {
+        "FREECAD_MCP_NET_PORT": "${user_config.port}"
+      }
+    }
+  },
+  "user_config": {
+    "port": {
+      "type": "number",
+      "title": "Add-on port",
+      "description": "The port the FreeCAD-MCP-NET add-on listens on in FreeCAD (its Port setting). Leave it at 9890 unless you changed it.",
+      "default": 9890,
+      "min": 1,
+      "max": 65535,
+      "required": false
+    }
+  },
+  "tools": "__TOOLS__",
+  "tools_generated": false,
+  "prompts": [
+    { "name": "modeling_strategy", "description": "Recommended workflow for building and checking FreeCAD parts with these tools, including from a PDF drawing." }
+  ],
+  "compatibility": {
+    "platforms": ["win32"]
+  }
+}

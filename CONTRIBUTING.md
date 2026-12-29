@@ -37,13 +37,16 @@ The server talks MCP over standard input and output. Never write ordinary output
 4. Before you rely on a FreeCAD property, check it exists in the FreeCAD version you are targeting: property names and enumerations change between releases (26.x replaced `Midplane` with `SideType`, for example).
 5. Add tests to `tests/addon/test_addon.py` and `tests/server/test_server.py`, and add the tool's name to the lists in `tests/server/check_tools.py` and `tests/server/test_server.py`.
 6. Update `README.md`: the Tools table and its count, and the roadmap.
+7. If the tool changes how a part should be built, update the guidance in `plugin/skills/freecad-modeling/SKILL.md`: it is both the plugin's skill and the server's `modeling_strategy` prompt.
+
+The project's version is `<version>` in `package.xml` at the repository's top, and nowhere else: the add-on, the server and the packages all read it. A pull request does not need to change it; it is raised when a release is made.
 
 ## Validation
 
 Before you open a pull request:
 
 - Build with `-warnaserror` and publish in Release, as the build workflow does.
-- Run `python tests/server/check_tools.py publish/FreeCAD-MCP-NET.exe` (no FreeCAD needed; CI runs it on every push).
+- Run `python tests/server/check_tools.py publish/server/FreeCAD-MCP-NET.exe` (no FreeCAD needed; CI runs it on every push).
 - Run the end-to-end tests against a real FreeCAD, as described under **Automated tests** in the README: start the sandbox, then run `tests/addon/test_addon.py` and `tests/server/test_server.py`. The sandbox uses its own port and profile, so your own FreeCAD and settings are not touched.
 - Run them on every platform you can. Say in the pull request which platforms and FreeCAD versions you tested on.
 

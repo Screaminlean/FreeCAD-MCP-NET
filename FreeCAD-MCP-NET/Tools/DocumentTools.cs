@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Text.Json;
 using FreeCAD_MCP_NET.Services;
 using ModelContextProtocol.Server;
@@ -9,9 +9,12 @@ namespace FreeCAD_MCP_NET.Tools;
 [McpServerToolType]
 public sealed class DocumentTools(FreeCadSession fc)
 {
+    /// <summary>This server's version, set from package.xml at build time, as the add-on reports its own.</summary>
+    public static readonly string ServerVersion = typeof(DocumentTools).Assembly.GetName().Version?.ToString(3) ?? "unknown";
+
     /// <summary>MCP tool <c>get_freecad_info</c>.</summary>
     [McpServerTool(Name = "get_freecad_info"), Description(
-        "Check the connection: FreeCAD's version, the add-on's version, the open documents and how much of the computer's memory " +
+        "Check the connection: FreeCAD's version, the add-on's and this server's versions (with a warning if they differ), the open documents and how much of the computer's memory " +
         "FreeCAD is using, with a warning to save and restart when it is more than half. Call this first if anything fails to connect.")]
     public Task<string> Info() => Reply.Do(async () =>
     {
@@ -21,8 +24,13 @@ public sealed class DocumentTools(FreeCadSession fc)
         var proc = r.TryGetProperty("freecad_process", out var p) ? p : default;
         var memory = proc.Num("memory_mb") is { } mb ? $" FreeCAD is using {mb / 1024:0.0} GB of {proc.Num("computer_memory_mb") / 1024:0.0} GB." : "";
         var warning = r.Str("warning") is { } w ? " WARNING: " + w : "";
-        return ($"Connected to FreeCAD {r.Str("freecad_version")} (add-on {r.Str("addon_version")}, port {fc.Options.Port}). " +
-                $"{docs.Count} document(s) open.{memory}{warning}", new { freecad = r.Str("freecad_version"), addon = r.Str("addon_version"),
+        var addon = r.Str("addon_version");
+        var mismatch = addon != ServerVersion
+            ? $" WARNING: the add-on is version {addon} but this server is {ServerVersion}; install both from the same release, or tools may fail."
+            : "";
+        return ($"Connected to FreeCAD {r.Str("freecad_version")} (add-on {addon}, server {ServerVersion}, port {fc.Options.Port}). " +
+                $"{docs.Count} document(s) open.{memory}{warning}{mismatch}", new { freecad = r.Str("freecad_version"), addon, server = ServerVersion,
+                                                        versions_match = mismatch.Length == 0,
                                                         gui = r.GetProperty("gui").GetBoolean(), documents = docs,
                                                         freecad_process = proc.ValueKind == JsonValueKind.Object ? (object)proc : null,
                                                         warning = r.Str("warning") });
