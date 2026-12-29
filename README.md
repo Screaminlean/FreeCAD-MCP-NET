@@ -16,6 +16,10 @@ It has two halves:
 
 **Tested against FreeCAD 26.3.0 on Windows 11 and on Ubuntu 24.04** (under WSL2, with the official AppImage): the add-on's own test builds a part through every one of its operations, and the server's test drives a sandbox FreeCAD over MCP through the whole workflow below. See [Automated tests](#automated-tests).
 
+**Watch it work:** Claude builds a spring plunger in FreeCAD, from the first sketch to the finished assembly.
+
+[![Claude Builds a Spring Plunger in FreeCAD, Sketch to Assembly (video on YouTube)](https://img.youtube.com/vi/CaanS_RwTGQ/hqdefault.jpg)](https://www.youtube.com/watch?v=CaanS_RwTGQ)
+
 ## A note from the author
 
 **Why releases come in bursts.** I work on this project in batches, when I have a block of time I can give it. During those stretches releases come quickly, sometimes several in a few days. At other times I may have no time for it at all, and nothing will happen for a while. That doesn't mean the project is abandoned. Issues and pull requests are welcome at any time, and I'll get to them when I'm next working on it.
