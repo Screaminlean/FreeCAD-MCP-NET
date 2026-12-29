@@ -14,7 +14,8 @@ public static class ModelingPrompt
         "constrains it; every sketch must report fully_defined (check_sketches) before you finish; give features meaningful names; " +
         "verify with get_model_summary and one get_view; to rebuild from a PDF drawing use read_pdf with the absolute file path, from a DXF use read_dxf then dxf_to_sketch; " +
         "in an assembly (create_new_assembly with a path), place saved parts with insert_component and add_mate on faces from " +
-        "get_component_faces until each is fully_defined, then check_assembly.";
+        "get_component_faces until each is fully_defined, then check_assembly; for a path bent in 3D use create_3d_sketch and " +
+        "draw_3d_shapes, for a spring or coil helix, then sweep along it.";
 
     /// <summary>The full workflow.</summary>
     public const string Strategy = """
@@ -60,6 +61,13 @@ public static class ModelingPrompt
         `read_dxf` shows a DXF's size, units, layers and outlines; `dxf_to_sketch` draws it into a sketch, fully defined, in one
         call (pick `layers` to leave out dimension or note layers). Then `extrude_sketch`. For laser or water-jet cutting,
         `export_dxf` writes the largest flat face, the face at a point, or a sketch, in millimetres.
+
+        ## Bent paths, springs and coils
+        For a pipe or wire that turns in several directions: `create_3d_sketch`, then `draw_3d_shapes` with points in model
+        coordinates, each shape starting where the last ended (`fillet_radius` on a polyline rounds its corners), then
+        `sweep(path = the 3D sketch, circle_diameter = ...)`. For a spring: a circle of the coil's diameter in a sketch (XY for an
+        upright spring), `helix` with two of pitch, revolutions and height, then `sweep(path = the helix, circle_diameter = the
+        wire)`. Check volume_change: pi*d²/4 times the path_length.
 
         ## Assemblies
         Save each part first (`save_document` with a path), then `create_new_assembly` with a path: FreeCAD links parts only into
