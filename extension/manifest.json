@@ -41,9 +41,6 @@
   },
   "tools": "__TOOLS__",
   "tools_generated": false,
-  "prompts": [
-    { "name": "modeling_strategy", "description": "Recommended workflow for building and checking FreeCAD parts with these tools, including from a PDF drawing." }
-  ],
   "compatibility": {
     "platforms": ["win32"]
   }
