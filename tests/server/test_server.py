@@ -390,6 +390,10 @@ check("an angle mate needs its angle", err and "needs angle" in content[0]["text
 err, content = tool("add_mate", type="coincident", first={"component": "MCP Plate-1", "plane": "XY"}, second={"component": "MCP Pin-1", "axis": "Z"})
 check("add_mate passes origin planes and axes through", err and "the XY plane of MCP Plate-1 is a plane and the Z axis of MCP Pin-1 is an axis"
       in content[0]["text"], content)
+text, ce = ok("get_component_faces", component="MCP Pin-1", edge_type="circle")
+check("get_component_faces lists edges", "; 2 of" in text and "edge(s)" in text and len(ce["edges"]) == 2, text)
+err, content = tool("add_mate", type="concentric", first={"component": "MCP Plate-1", "edge": 999}, second={"component": "MCP Pin-1", "edge": ce["edges"][0]["edge"]})
+check("add_mate passes edges through", err and "edges 1 to" in content[0]["text"], content)
 text, ck = ok("check_assembly")
 check("check_assembly sums it up", text.startswith("[SUCCESS] 2 component(s): 2 fully defined, 0 under defined; 2 mate(s), 0 not holding; 0 interference(s)"), text)
 text, lc = ok("list_components")

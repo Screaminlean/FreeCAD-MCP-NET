@@ -35,6 +35,12 @@ FREEDOMS = ("slide along X", "slide along Y", "slide along Z", "turn about X", "
 SURFACES = {"Plane": "plane", "Cylinder": "cylinder", "Cone": "cone", "Sphere": "sphere", "Toroid": "torus",
             "BSplineSurface": "spline", "BezierSurface": "spline", "SurfaceOfRevolution": "revolved",
             "SurfaceOfExtrusion": "extruded"}
+CURVES = {"Line": "line", "Circle": "circle", "Ellipse": "ellipse", "BSplineCurve": "spline", "BezierCurve": "spline"}
+SUBASSEMBLY = "Assembly::AssemblyLink"
+FLAT = {"plane", "circle"}   # what a coincident or distance mate can use: a face's or origin plane's, or a circle's plane
+ROUND = {"cylinder", "axis", "line", "circle"}   # what a concentric mate can use: an axis
+KIND_WORDS = {"plane": "a plane", "cylinder": "a cylinder", "axis": "an axis", "line": "a straight edge",
+              "circle": "a circular edge"}
 SOLVER = {-1: "the solver did not converge", -2: "the mates are redundant", -3: "the mates conflict",
           -4: "the assembly is over defined", -5: "a mate is malformed"}
 
@@ -73,7 +79,7 @@ def _joint_group(asm):
 
 
 def components(asm):
-    return [o for o in asm.Group if o.TypeId == "App::Link"]
+    return [o for o in asm.Group if o.TypeId in ("App::Link", SUBASSEMBLY)]
 
 
 def _grounds(asm):
@@ -172,7 +178,7 @@ def freedom(asm, comp):
         return {"definition": "under_defined", "fixed": False, "degrees_of_freedom": 6, "free": list(FREEDOMS)}
     saved = {c: App.Placement(c.Placement) for c in components(asm)}
     base = saved[comp]
-    centre = comp.Shape.BoundBox.Center
+    centre = shape(comp).BoundBox.Center
     rows = []
     try:
         for i in range(6):
@@ -200,10 +206,67 @@ def freedom(asm, comp):
             "degrees_of_freedom": dof, "free": free}
 
 
-# ---- faces ----
+# ---- a component's parts, faces and edges ----
+
+def _is_sub(comp):
+    return comp.TypeId == SUBASSEMBLY
+
+
+def _leaves(comp, plc=None, prefix="", label=""):
+    """The parts of a component as [(link, placement, subname prefix, label)]: the component itself, or each part of a
+    subassembly, nested ones included. A subassembly's parts are links of their own, shaped in the subassembly's
+    coordinates: placement takes them into the assembly's."""
+    if not _is_sub(comp):
+        return [(comp, App.Placement(), "", "")]
+    plc = comp.Placement if plc is None else plc
+    out = []
+    for child in comp.Group:
+        name = child.LinkedObject.Label if getattr(child, "LinkedObject", None) is not None else child.Label
+        if child.TypeId == SUBASSEMBLY:
+            out += _leaves(child, plc.multiply(child.Placement), f"{prefix}{child.Name}.", f"{label}{name}/")
+        elif child.TypeId == "App::Link":
+            out.append((child, plc, f"{prefix}{child.Name}.", f"{label}{name}"))
+    return out
+
+
+def _placed(link, plc):
+    s = link.Shape.copy()
+    if not plc.isIdentity():
+        s.Placement = plc.multiply(s.Placement)
+    return s
+
+
+def _elements(comp, what):
+    """A component's faces or edges ("Faces", "Edges") in assembly coordinates, numbered from 1 across all its parts, as
+    [(element, subname prefix, number in its part, part label)]."""
+    out = []
+    for link, plc, prefix, label in _leaves(comp):
+        for i, e in enumerate(getattr(_placed(link, plc), what)):
+            out.append((e, prefix, i + 1, label))
+    return out
+
+
+def shape(comp):
+    """A component's solid(s) in assembly coordinates: a subassembly's parts as one compound."""
+    if not _is_sub(comp):
+        return comp.Shape
+    return Part.makeCompound([_placed(link, plc) for link, plc, _, _ in _leaves(comp)])
+
+
+def bodies_of(comp):
+    """(part label, body or solid feature, volume) for each part of a component."""
+    out = []
+    for link, plc, _, label in _leaves(comp):
+        out.append((label or comp.Label, link.getLinkedObject(True), link.Shape.Volume))
+    return out
+
 
 def _kind(face):
     return SURFACES.get(type(face.Surface).__name__, "other")
+
+
+def _edge_kind(edge):
+    return CURVES.get(type(edge.Curve).__name__, "other")
 
 
 def _axis_point(face, p):
@@ -213,7 +276,11 @@ def _axis_point(face, p):
     return s.Center + a * (p - s.Center).dot(a)
 
 
-def face_entry(i, f):
+def _mid(edge):
+    return edge.valueAt((edge.FirstParameter + edge.LastParameter) / 2)
+
+
+def face_entry(i, f, part=""):
     from .inspection import _point_on
 
     p = _point_on(f)
@@ -225,29 +292,60 @@ def face_entry(i, f):
         entry["axis"] = model.vec(App.Vector(f.Surface.Axis).normalize())
         entry["center"] = model.vec(_axis_point(f, p))
         entry["radius"] = round(f.Surface.Radius, 6)
+    if part:
+        entry["part"] = part
     return entry
 
 
+def edge_entry(i, e, part=""):
+    entry = {"edge": i + 1, "type": _edge_kind(e), "length": round(e.Length, 4), "point": model.vec(_mid(e))}
+    if entry["type"] == "line":
+        entry["direction"] = model.vec(App.Vector(e.Curve.Direction).normalize())
+    elif entry["type"] == "circle":
+        entry["center"] = model.vec(e.Curve.Center)
+        entry["axis"] = model.vec(App.Vector(e.Curve.Axis).normalize())
+        entry["radius"] = round(e.Curve.Radius, 6)
+    if part:
+        entry["part"] = part
+    return entry
+
+
+# A side of a mate is a face (its number, an int), an edge (("edge", number)), or an origin plane or axis ("XY", "Z").
+
+def _is_edge(ref):
+    return isinstance(ref, tuple)
+
+
 def _datum(comp, ref):
-    """(subname, datum object) of one of a component's origin planes ("XY", "XZ", "YZ") or axes ("X", "Y", "Z")."""
-    body = comp.LinkedObject
-    origin = getattr(body, "Origin", None) if body is not None else None
-    if body is None or body.TypeId != "PartDesign::Body" or origin is None:
-        raise OpError(f"{comp.Label} is not a body, so it has no origin planes or axes: mate it by its faces.", "no_origin")
+    """(subname, datum object) of one of a component's origin planes ("XY", "XZ", "YZ") or axes ("X", "Y", "Z"): its
+    body's, or a subassembly's own."""
+    target = comp.LinkedObject
+    origin = getattr(target, "Origin", None) if target is not None else None
+    if target is None or target.TypeId not in ("PartDesign::Body", "Assembly::AssemblyObject") or origin is None:
+        raise OpError(f"{comp.Label} is not a body, so it has no origin planes or axes: mate it by its faces or edges.",
+                      "no_origin")
     role = ref + ("_Plane" if len(ref) == 2 else "_Axis")
     for o in origin.OriginFeatures:
         if getattr(o, "Role", "") == role:
             return f"{origin.Name}.{o.Name}.", o
-    raise OpError(f"{comp.Label}'s body has no {role}.", "no_origin")
+    raise OpError(f"{comp.Label} has no {role}.", "no_origin")
 
 
 def _sub(comp, ref):
-    """The joint subname of one side: FaceN, or the path to an origin plane or axis."""
-    return f"Face{ref}" if isinstance(ref, int) else _datum(comp, ref)[0]
+    """The joint subname of one side: [part.]FaceN or [part.]EdgeN, or the path to an origin plane or axis."""
+    if isinstance(ref, str):
+        return _datum(comp, ref)[0]
+    if _is_edge(ref):
+        _, prefix, n, _ = _elements(comp, "Edges")[ref[1] - 1]
+        return f"{prefix}Edge{n}"
+    _, prefix, n, _ = _elements(comp, "Faces")[ref - 1]
+    return f"{prefix}Face{n}"
 
 
 def _ref_name(ref):
-    """How a side is named in replies: its face number, or "XY plane", "Z axis"."""
+    """How a side is named in replies: its face number, or "edge 4", "XY plane", "Z axis"."""
+    if _is_edge(ref):
+        return f"edge {ref[1]}"
     return ref if isinstance(ref, int) else f"{ref} {'plane' if len(ref) == 2 else 'axis'}"
 
 
@@ -256,15 +354,16 @@ def _ref_label(comp, ref):
 
 
 def _side(asm, ref, label):
-    """(component, reference) for one side of a mate: a face number (by number, or by a point on it), or the name of one of
-    the component's origin planes (XY, XZ, YZ) or axes (X, Y, Z)."""
+    """(component, reference) for one side of a mate: a face (by number, or by a point on it), an edge (by number, or by
+    a point on it), or one of the component's origin planes (XY, XZ, YZ) or axes (X, Y, Z)."""
     if not isinstance(ref, dict):
-        raise OpError(f"{label} must be an object with component and one of face, point, plane or axis")
+        raise OpError(f"{label} must be an object with component and one of face, point, edge, edge_point, plane or axis")
     comp = _component(asm, ref.get("component"))
-    given = {k: ref.get(k) for k in ("face", "point", "plane", "axis") if ref.get(k) is not None}
+    given = {k: ref.get(k) for k in ("face", "point", "edge", "edge_point", "plane", "axis") if ref.get(k) is not None}
     if len(given) != 1:
-        raise OpError(f"{label}: give one of face (a number from get_component_faces), point (on the face), plane (the "
-                      "component's origin plane XY, XZ or YZ) or axis (its origin axis X, Y or Z)")
+        raise OpError(f"{label}: give one of face (a number from get_component_faces), point (on the face), edge (a number "
+                      "from get_component_faces with edges), edge_point (on the edge), plane (the component's origin plane "
+                      "XY, XZ or YZ) or axis (its origin axis X, Y or Z)")
     if "plane" in given or "axis" in given:
         key = "plane" if "plane" in given else "axis"
         allowed = ("XY", "XZ", "YZ") if key == "plane" else ("X", "Y", "Z")
@@ -273,14 +372,23 @@ def _side(asm, ref, label):
             raise OpError(f"{label}: {key} must be {', '.join(allowed[:-1])} or {allowed[-1]}")
         _datum(comp, name)
         return comp, name
-    faces = comp.Shape.Faces
-    n = given.get("face")
+    edge = "edge" in given or "edge_point" in given
+    items = [e for e, _, _, _ in _elements(comp, "Edges" if edge else "Faces")]
+    what = "edge" if edge else "face"
+    n = given.get(what)
     if n is not None:
-        if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= len(faces):
-            raise OpError(f"{label}: {comp.Label} has faces 1 to {len(faces)}; take the number from get_component_faces")
-        return comp, n
-    name, _ = model.face_at(comp.Shape, model.point(given["point"], f"{label} point"), f"{label} point")
-    return comp, int(name[4:])
+        if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= len(items):
+            raise OpError(f"{label}: {comp.Label} has {what}s 1 to {len(items)}; take the number from get_component_faces"
+                          f"{' with edges' if edge else ''}")
+        return comp, (("edge", n) if edge else n)
+    key = "edge_point" if edge else "point"
+    p = model.point(given[key], f"{label} {key}")
+    found = model._nearest(items, "", p)
+    if found is None:
+        raise OpError(f"{label}: no {what} of {comp.Label} within {model.PICK_TOLERANCE} mm of {model.vec(p)}. Take points "
+                      f"from get_component_faces{' with edges' if edge else ''}.")
+    n = int(found[0])
+    return comp, (("edge", n) if edge else n)
 
 
 def _geometry(comp, n):
@@ -291,7 +399,16 @@ def _geometry(comp, n):
         plane = len(n) == 2
         d = plc.Rotation.multVec(App.Vector(0, 0, 1) if plane else App.Vector(1, 0, 0)).normalize()
         return {"kind": "plane" if plane else "axis", "point": App.Vector(plc.Base), "dir": d}
-    f = comp.Shape.Faces[n - 1]
+    if _is_edge(n):
+        e = _elements(comp, "Edges")[n[1] - 1][0]
+        kind = _edge_kind(e)
+        if kind == "line":
+            return {"kind": kind, "point": _mid(e), "dir": App.Vector(e.Curve.Direction).normalize()}
+        if kind == "circle":
+            return {"kind": kind, "point": App.Vector(e.Curve.Center), "dir": App.Vector(e.Curve.Axis).normalize(),
+                    "radius": e.Curve.Radius}
+        return {"kind": kind}
+    f = _elements(comp, "Faces")[n - 1][0]
     kind = _kind(f)
     from .inspection import _point_on
 
@@ -370,16 +487,22 @@ def _spec(joint):
 
 
 def _faces_of(joint):
-    """[(component, face number), (component, face number)] in the order the mate was asked for: FreeCAD may swap a
-    joint's two sides so that the one it moves is second, and the add-on notes that in Swapped."""
+    """[(component, reference), (component, reference)] in the order the mate was asked for: FreeCAD may swap a joint's
+    two sides so that the one it moves is second, and the add-on notes that in Swapped."""
     out = []
     for ref in (joint.Reference1, joint.Reference2):
         comp, subs = ref if ref else (None, [""])
         names = (subs[0] if subs else "").split(".")
         sub, which = names[-1], None
-        if sub.startswith("Face") and sub[4:].isdigit():
-            which = int(sub[4:])
-        elif not sub and len(names) >= 2 and comp is not None and comp.LinkedObject is not None:
+        prefix = ".".join(names[:-1]) + "." if len(names) > 1 else ""
+        for what, word in (("Faces", "Face"), ("Edges", "Edge")):
+            if comp is not None and sub.startswith(word) and sub[len(word):].isdigit():
+                local = int(sub[len(word):])
+                for i, (_, pre, n, _) in enumerate(_elements(comp, what)):
+                    if pre == prefix and n == local:
+                        which = i + 1 if what == "Faces" else ("edge", i + 1)
+                        break
+        if not sub and len(names) >= 2 and comp is not None and comp.LinkedObject is not None:
             # an origin plane or axis: "Origin.XY_Plane."
             datum = comp.LinkedObject.Document.getObject(names[-2])
             role = getattr(datum, "Role", "") if datum is not None else ""
@@ -463,10 +586,12 @@ def _open_part(path):
 
 
 def _linkable(part_doc):
-    """The object a component links to: the part's only body, or its only solid."""
-    if any(o.TypeId == "Assembly::AssemblyObject" for o in part_doc.Objects):
-        raise OpError(f"{part_doc.Label} is an assembly: inserting subassemblies is not supported yet. Insert its parts.",
-                      "subassembly")
+    """The object a component links to: the part's only body or its only solid, or an assembly's assembly object."""
+    for o in part_doc.Objects:
+        if o.TypeId == "Assembly::AssemblyObject":
+            if not components(o):
+                raise OpError(f"{part_doc.Label} is an empty assembly: insert its parts first.", "no_solid")
+            return o
     found = model.bodies(part_doc)
     if len(found) > 1:
         raise OpError(f"{part_doc.Label} has {len(found)} bodies ({', '.join(b.Label for b in found)}): a component must be "
@@ -506,7 +631,7 @@ def users_of(doc):
             continue
         for o in d.Objects:
             linked = getattr(o, "LinkedObject", None)
-            if o.TypeId == "App::Link" and linked is not None and linked.Document is doc:
+            if o.TypeId in ("App::Link", SUBASSEMBLY) and linked is not None and linked.Document is doc:
                 found.append(d.Label)
                 break
     return found
@@ -515,7 +640,10 @@ def users_of(doc):
 def _component_entry(asm, comp, measure=True):
     linked = comp.LinkedObject
     entry = {"name": comp.Label, "file": linked.Document.FileName if linked else None,
-             "part": linked.Document.Label if linked else None, "kind": "part", "pose": pose(comp)}
+             "part": linked.Document.Label if linked else None, "kind": "subassembly" if _is_sub(comp) else "part",
+             "pose": pose(comp)}
+    if _is_sub(comp):
+        entry["parts"] = [label for _, _, _, label in _leaves(comp)]
     entry.update(freedom(asm, comp) if measure else {"fixed": _grounded(asm, comp)})
     return entry
 
@@ -562,22 +690,31 @@ def insert_component(path, x=0, y=0, z=0, rotate_x=0, rotate_y=0, rotate_z=0, fi
     documents.activate(doc)
     target = _linkable(part_doc)
     first = not _grounds(asm)
-    comp = asm.newObject("App::Link", "Component")
+    sub = target.TypeId == "Assembly::AssemblyObject"
+    comp = asm.newObject(SUBASSEMBLY if sub else "App::Link", "Component")
     comp.LinkedObject = target
     comp.Label = _next_name(doc, part_doc.Label)
     comp.Placement = placement
+    if sub:
+        # Rigid: it moves as one, held by the mates on it; its own mates are not solved again here.
+        comp.Rigid = True
+        comp.recompute()
     fix = first if fixed_in_place is None else fixed_in_place
     if fix:
         _ground(asm, comp)
     doc.recompute()
-    bb = comp.Shape.BoundBox
+    solid = shape(comp)
+    bb = solid.BoundBox
     notes = []
+    if sub:
+        notes.append(f"{comp.Label} is a rigid subassembly of {len(_leaves(comp))} parts: it moves as one. Its faces are "
+                     "numbered across its parts (get_component_faces).")
     if fix and first and fixed_in_place is None:
         notes.append(f"{comp.Label} is fixed in place, as the first component; mate the others to it.")
     elif not fix:
         notes.append(f"{comp.Label} floats until you mate it (add_mate).")
-    return {"component": comp.Label, "file": part_doc.FileName, "fixed": fix, "pose": pose(comp),
-            "faces": len(comp.Shape.Faces), "volume": round(comp.Shape.Volume, 6),
+    return {"component": comp.Label, "file": part_doc.FileName, "kind": "subassembly" if sub else "part", "fixed": fix,
+            "pose": pose(comp), "faces": len(solid.Faces), "volume": round(solid.Volume, 6),
             "bounding_box": {"min": model.vec(App.Vector(bb.XMin, bb.YMin, bb.ZMin)),
                              "max": model.vec(App.Vector(bb.XMax, bb.YMax, bb.ZMax)),
                              "size": model.vec(App.Vector(bb.XLength, bb.YLength, bb.ZLength))},
@@ -628,7 +765,7 @@ def list_components(document=None):
 
 
 @op("get_component_faces")
-def get_component_faces(component, face_type=None, document=None):
+def get_component_faces(component, face_type=None, edges=False, edge_type=None, document=None):
     doc = documents.find(document)
     asm = assembly(doc)
     comp = _component(asm, component)
@@ -636,9 +773,20 @@ def get_component_faces(component, face_type=None, document=None):
         if not isinstance(face_type, str) or face_type.strip().lower() not in set(SURFACES.values()) | {"other"}:
             raise OpError("face_type must be plane, cylinder, cone, sphere, torus or spline")
         face_type = face_type.strip().lower()
-    faces = [face_entry(i, f) for i, f in enumerate(comp.Shape.Faces)]
+    if edge_type is not None:
+        if not isinstance(edge_type, str) or edge_type.strip().lower() not in set(CURVES.values()) | {"other"}:
+            raise OpError("edge_type must be line, circle, ellipse or spline")
+        edge_type = edge_type.strip().lower()
+        edges = True
+    faces = [face_entry(i, f, part) for i, (f, _, _, part) in enumerate(_elements(comp, "Faces"))]
     shown = [f for f in faces if face_type is None or f["type"] == face_type]
-    return {"component": comp.Label, "count": len(shown), "total": len(faces), "faces": shown}
+    out = {"component": comp.Label, "kind": "subassembly" if _is_sub(comp) else "part", "count": len(shown),
+           "total": len(faces), "faces": shown}
+    if edges:
+        all_edges = [edge_entry(i, e, part) for i, (e, _, _, part) in enumerate(_elements(comp, "Edges"))]
+        out["edges"] = [e for e in all_edges if edge_type is None or e["type"] == edge_type]
+        out["edge_count"], out["edge_total"] = len(out["edges"]), len(all_edges)
+    return out
 
 
 def _flip(comp, g):
@@ -668,15 +816,17 @@ def add_mate(type, first, second, distance=None, angle=None, flip=False, alignme
         raise OpError("A mate joins two different components.")
     g1, g2 = _geometry(c1, n1), _geometry(c2, n2)
     k1, k2 = g1["kind"], g2["kind"]
-    what = f"{_ref_label(c1, n1)} is {'an' if k1 == 'axis' else 'a'} {k1} and {_ref_label(c2, n2)} is {'an' if k2 == 'axis' else 'a'} {k2}"
-    if kind in ("coincident", "distance") and (k1, k2) != ("plane", "plane"):
-        raise OpError(f"A {kind} mate needs two flat faces or origin planes; {what}.", "wrong_faces")
-    if kind == "concentric" and not {k1, k2} <= {"cylinder", "axis"}:
-        raise OpError(f"A concentric mate needs two cylinders or origin axes; {what}.", "wrong_faces")
+    what = f"{_ref_label(c1, n1)} is {KIND_WORDS.get(k1, k1)} and {_ref_label(c2, n2)} is {KIND_WORDS.get(k2, k2)}"
+    if kind in ("coincident", "distance") and not {k1, k2} <= FLAT:
+        raise OpError(f"A {kind} mate needs two flat faces, origin planes or circular edges; {what}.", "wrong_faces")
+    if kind == "concentric" and not {k1, k2} <= ROUND:
+        raise OpError(f"A concentric mate needs two cylinders, origin axes, straight edges or circular edges; {what}.",
+                      "wrong_faces")
     if kind == "tangent" and sorted((k1, k2)) != ["cylinder", "plane"]:
         raise OpError(f"A tangent mate needs a flat face and a cylinder; {what}.", "wrong_faces")
-    if kind in ("parallel", "perpendicular", "angle") and not {k1, k2} <= {"plane", "cylinder", "axis"}:
-        raise OpError(f"A {kind} mate needs flat faces, origin planes, cylinders or origin axes; {what}.", "wrong_faces")
+    if kind in ("parallel", "perpendicular", "angle") and not {k1, k2} <= FLAT | ROUND:
+        raise OpError(f"A {kind} mate needs flat faces, origin planes, cylinders, origin axes or edges that are straight or "
+                      f"circular; {what}.", "wrong_faces")
     spec = {"kind": kind, "alignment": align, "flip": bool(flip)}
     if kind == "distance":
         if distance is None:
@@ -841,7 +991,11 @@ def remove_from_assembly(names, document=None):
     for c in comps:
         _unground(asm, c)
         removed_comps.append(c.Label)
+        inner = [o for o in c.OutListRecursive if o.Document is doc and o.TypeId in ("App::Link", SUBASSEMBLY)] if _is_sub(c) else []
         doc.removeObject(c.Name)
+        for o in inner:   # a subassembly's own links of its parts
+            if doc.getObject(o.Name) is not None:
+                doc.removeObject(o.Name)
     if mates(asm):
         _solve(asm)
     return {"components": removed_comps, "mates": removed_mates, "mates_removed_with_components": with_comps,
@@ -864,31 +1018,31 @@ def check_assembly(interference=True, document=None):
     clashes = None
     if interference and len(comps) > 1:
         clashes = []
-        parts = components(asm)
-        for i, a in enumerate(parts):
-            for b in parts[i + 1:]:
-                if not a.Shape.BoundBox.intersect(b.Shape.BoundBox):
+        parts = [(c, shape(c)) for c in components(asm)]
+        for i, (a, sa) in enumerate(parts):
+            for b, sb in parts[i + 1:]:
+                if not sa.BoundBox.intersect(sb.BoundBox):
                     continue
                 try:
-                    v = a.Shape.common(b.Shape).Volume
+                    v = sa.common(sb).Volume
                 except Exception:
                     continue
                 if v > 1e-6:
                     clashes.append({"components": [a.Label, b.Label], "volume": round(v, 6)})
     volume, mass, missing_material = 0.0, 0.0, []
     for c in components(asm):
-        v = c.Shape.Volume
-        volume += v
-        _, density = materials.body_material(c.LinkedObject) if c.LinkedObject is not None else (None, None)
-        if density is None:
-            missing_material.append(c.Label)
-        else:
-            mass += materials.mass_kg(v, density)
+        for label, body, v in bodies_of(c):
+            volume += v
+            _, density = materials.body_material(body) if body is not None else (None, None)
+            if density is None:
+                missing_material.append(c.Label if label == c.Label else f"{c.Label}/{label}")
+            else:
+                mass += materials.mass_kg(v, density)
     box = None
     if components(asm):
         bb = App.BoundBox()
         for c in components(asm):
-            bb.add(c.Shape.BoundBox)
+            bb.add(shape(c).BoundBox)
         box = {"min": model.vec(App.Vector(bb.XMin, bb.YMin, bb.ZMin)), "max": model.vec(App.Vector(bb.XMax, bb.YMax, bb.ZMax)),
                "size": model.vec(App.Vector(bb.XLength, bb.YLength, bb.ZLength))}
     full = sum(1 for c in comps if c["definition"] == "fully_defined")
