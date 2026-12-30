@@ -5,7 +5,7 @@ description: Model parts and assemblies in a running FreeCAD through the freecad
 
 # Modeling parts in FreeCAD
 
-Drives FreeCAD 1.0 or newer, with the FreeCAD-MCP-NET add-on's server started in it (**MCP > Start MCP server**), through the `freecad` MCP server. This guide is also served by the server itself as the `modeling_strategy` prompt, so it applies with or without the plugin.
+Drives FreeCAD 1.1 or newer, with the FreeCAD-MCP-NET add-on's server started in it (**MCP > Start MCP server**), through the `freecad` MCP server. This guide is also served by the server itself as the `modeling_strategy` prompt, so it applies with or without the plugin.
 
 Lengths are millimetres unless `set_units` (or a tool's own `unit`) says otherwise; angles are always degrees. Replies say
 their unit when it matters.
@@ -70,3 +70,11 @@ and axes instead: `{component, plane: "XY" | "XZ" | "YZ"}` works like a flat fac
 like a cylinder. A spring on a bore: `concentric` from its Z axis to the bore (or its XZ and YZ planes `coincident` with
 the base's), and a `distance` from its XY plane to the face it sits on. Don't ground such a part with `move_component`:
 it would not follow when the base changes.
+
+Edges work too: `get_component_faces` with `edges` lists them, numbered, and `{component, edge: n}` (or `edge_point`) uses
+one. A straight edge acts as an axis (concentric, parallel, perpendicular, angle); a circular edge as its plane for
+`coincident` and `distance` (a hole's rim seated on a face) and as its axis for `concentric`.
+
+A saved assembly can be inserted into another with `insert_component`: it comes in as a rigid subassembly that moves as
+one. Mate it like a part: its faces and edges are numbered across its parts (each says which part), and its own origin
+planes and axes are the subassembly's. Build and check each subassembly in its own file first.

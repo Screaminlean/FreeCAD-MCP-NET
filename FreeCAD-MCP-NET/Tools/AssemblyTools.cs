@@ -39,9 +39,11 @@ public sealed class AssemblyTools(FreeCadSession fc)
 
     /// <summary>MCP tool <c>insert_component</c>.</summary>
     [McpServerTool(Name = "insert_component"), Description(
-        "Insert a saved part (.FCStd, one body) into the active assembly as a component, with its origin at (x, y, z) in the assembly." +
+        "Insert a saved part (.FCStd, one body) or a saved assembly (a subassembly) into the active assembly as a component, with " +
+        "its origin at (x, y, z) in the assembly." +
         Rotation + " The same part can be inserted several times (Pin-1, Pin-2...). The first component is fixed in place; later ones " +
-        "float until mated (fixed_in_place overrides either). The assembly must be saved first. Then place it with add_mate (preferred) " +
+        "float until mated (fixed_in_place overrides either). A subassembly is rigid: it moves as one, its parts held as its own " +
+        "mates left them, and its faces and edges are numbered across its parts. The assembly must be saved first. Then place it with add_mate (preferred) " +
         "or move_component, and check with check_assembly. Insert only parts you trust: FreeCAD opens the part's file, and a FreeCAD " +
         "file can hold scripted objects that run when it opens.")]
     public Task<string> Insert(
@@ -55,7 +57,7 @@ public sealed class AssemblyTools(FreeCadSession fc)
         [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {
         var r = await fc.Call("insert_component", new { path, x, y, z, rotate_x, rotate_y, rotate_z, fixed_in_place, document, unit });
-        return ($"Inserted {r.Str("component")} ({r.Num("faces"):0} faces).{r.Notes()}", r);
+        return ($"Inserted {(r.Str("kind") == "subassembly" ? "subassembly " : "")}{r.Str("component")} ({r.Num("faces"):0} faces).{r.Notes()}", r);
     });
 
     /// <summary>MCP tool <c>move_component</c>.</summary>
@@ -95,23 +97,31 @@ public sealed class AssemblyTools(FreeCadSession fc)
     [McpServerTool(Name = "get_component_faces"), Description(
         "List the faces of a component in the active assembly, numbered for add_mate (face: n), in assembly coordinates: type (plane, " +
         "cylinder, cone, sphere, torus, spline), area, a point on the face, the outward normal of a flat face, and the axis, a point on " +
-        "the axis (center) and radius of a cylinder. Use it to pick, for example, the hole of one part and the shaft of another for a " +
-        "concentric mate. Points change as components move; face numbers do not.")]
+        "the axis (center) and radius of a cylinder. With edges, also its edges, numbered for add_mate (edge: n): type (line, circle, " +
+        "ellipse, spline), length, midpoint, a line's direction, a circle's center, axis and radius. In a subassembly, faces and edges " +
+        "are numbered across its parts, and each names its part. Use it to pick, for example, the hole of one part and the shaft of " +
+        "another for a concentric mate. Points change as components move; numbers do not.")]
     public Task<string> Faces(
         [Description(Component)] string component,
         [Description("Only faces of this type: plane | cylinder | cone | sphere | torus | spline. Omit for all")] string? face_type = null,
+        [Description("Also list the edges (default false)")] bool edges = false,
+        [Description("Only edges of this type: line | circle | ellipse | spline (lists edges)")] string? edge_type = null,
         [Description(Docs.Unit)] string? unit = null,
         [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {
-        var r = await fc.Call("get_component_faces", new { component, face_type, document, unit });
-        return ($"{r.Num("count"):0} of {r.Num("total"):0} face(s) of {r.Str("component")}.", r);
+        var r = await fc.Call("get_component_faces", new { component, face_type, edges, edge_type, document, unit });
+        string msg = $"{r.Num("count"):0} of {r.Num("total"):0} face(s) of {r.Str("component")}";
+        if (r.Num("edge_count") is { } ec) msg += $"; {ec:0} of {r.Num("edge_total"):0} edge(s)";
+        return (msg + ".", r);
     });
 
     /// <summary>MCP tool <c>add_mate</c>.</summary>
     [McpServerTool(Name = "add_mate"), Description(
         "Mate two components of the active assembly by a face of each (component and face number from get_component_faces, or a point " +
-        "on the face), or by a component's origin planes (plane: XY, XZ, YZ) and axes (axis: X, Y, Z), for a part with no usable faces " +
-        "such as a swept spring: an origin plane works like a flat face and an origin axis like a cylinder. Types: coincident (two flat faces flush), concentric (two cylinders on one axis: a shaft in a hole; " +
+        "on the face), by an edge (edge number from get_component_faces with edges, or edge_point on it), or by a component's origin " +
+        "planes (plane: XY, XZ, YZ) and axes (axis: X, Y, Z), for a part with no usable faces such as a swept spring. An origin plane " +
+        "works like a flat face, an origin axis or a straight edge like a cylinder's axis, and a circular edge like either: its " +
+        "plane for coincident and distance, its axis for concentric. Types: coincident (two flat faces flush), concentric (two cylinders on one axis: a shaft in a hole; " +
         "lock_rotation also stops it turning about the axis), tangent (a flat face against a cylinder), distance (two flat faces " +
         "distance apart; flip puts the second on the other side of the first), parallel and perpendicular (flat faces or cylinder " +
         "axes), angle (degrees between them). alignment is aligned (normals the same way), anti_aligned (opposed: two parts face to " +
@@ -187,10 +197,12 @@ public sealed class AssemblyTools(FreeCadSession fc)
     });
 }
 
-/// <summary>One side of a mate: a face of a component (by number or by a point on it), or one of its origin planes or axes.</summary>
+/// <summary>One side of a mate: a face or an edge of a component (by number or by a point on it), or one of its origin planes or axes.</summary>
 public sealed record MateRef(
     [property: Description("Component name from list_components, e.g. Plate-1")] string component,
     [property: Description("Face number from get_component_faces")] int? face = null,
     [property: Description("Or a point [x, y, z] on the face, in the length unit, within 0.5 mm of it")] double[]? point = null,
+    [property: Description("Or an edge number from get_component_faces with edges: a straight edge (concentric, parallel, perpendicular, angle) or a circular one (those, coincident and distance)")] int? edge = null,
+    [property: Description("Or a point [x, y, z] on the edge, in the length unit, within 0.5 mm of it")] double[]? edge_point = null,
     [property: Description("Or the component's origin plane: XY | XZ | YZ (coincident, distance, parallel, perpendicular, angle)")] string? plane = null,
     [property: Description("Or the component's origin axis: X | Y | Z (concentric, parallel, perpendicular, angle)")] string? axis = null);

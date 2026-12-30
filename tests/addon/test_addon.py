@@ -1158,7 +1158,7 @@ check("three origin planes place a block exactly", m["placement"][1]["definition
       and m["placement"][1]["pose"]["origin"] == [0, 0, 10] and m["placement"][1]["pose"]["rotation"] == [0, 0, 0], m)
 for label, kw, words in (
         ("an axis for a coincident mate", dict(type="coincident", first={"component": "Plate-1", "face": top["face"]},
-                                               second={"component": "Spring-1", "axis": "Z"}), "flat faces or origin planes"),
+                                               second={"component": "Spring-1", "axis": "Z"}), "flat faces, origin planes"),
         ("an unknown plane", dict(type="coincident", first={"component": "Plate-1", "face": top["face"]},
                                   second={"component": "Spring-1", "plane": "XX"}), "XY, XZ or YZ"),
         ("a face and a plane together", dict(type="coincident", first={"component": "Plate-1", "face": top["face"], "plane": "XY"},
@@ -1180,8 +1180,102 @@ ck = ok("check_assembly", document=o["document"])
 check("origin-plane mates survive saving", ck["fully_defined"] == 3 and ck["mates_not_holding"] == 0
       and ck["mates"][4]["faces"] == ["YZ plane", "YZ plane"], ck)
 ok("close_document", document=o["document"])
+
+# --- mates to edges ---------------------------------------------------------------------------------------------------------
+ok("create_new_assembly", name="Edge Assembly", path=os.path.join(folder, "Edge Assembly.FCStd"))
+ok("insert_component", path=plate)
+ok("insert_component", path=pin, x=60, y=10, z=5, rotate_x=10)
+ok("insert_component", path=block, x=-30, y=5, z=3, rotate_z=10)
+pe = ok("get_component_faces", component="Plate-1", edges=True)
+check("get_component_faces lists edges with edges", pe["edge_total"] > 0 and pe["edge_count"] == pe["edge_total"]
+      and all("edge" in e and "length" in e for e in pe["edges"]), pe)
+rim = next(e for e in pe["edges"] if e["type"] == "circle" and e["center"][2] == 10)
+corner = next(e for e in pe["edges"] if e["type"] == "line" and e["direction"] in ([0, 0, 1], [0, 0, -1])
+              and e["point"][:2] == [0, 0])
+along_x = next(e for e in pe["edges"] if e["type"] == "line" and e["direction"] in ([1, 0, 0], [-1, 0, 0]))
+top = next(f for f in pe["faces"] if f["type"] == "plane" and f["normal"] == [0, 0, 1])
+qe = ok("get_component_faces", component="Pin-1", edge_type="circle")
+check("edge_type filters the edges", qe["edge_count"] == 2 and all(e["type"] == "circle" and e["radius"] == 5 for e in qe["edges"]), qe)
+check("edges in inches", abs(ok("get_component_faces", component="Pin-1", edge_type="circle", unit="inch")["edges"][0]["radius"]
+                             - 5 / 25.4) < 1e-9)
+pin_rim = min(qe["edges"], key=lambda e: e["center"][2])
+m = ok("add_mate", type="concentric", first={"component": "Plate-1", "edge": rim["edge"]}, second={"component": "Pin-1", "edge": pin_rim["edge"]})
+check("concentric between two circular edges", m["faces"] == [f"edge {rim['edge']}", f"edge {pin_rim['edge']}"]
+      and m["placement"][1]["degrees_of_freedom"] == 2, m)
+pin_rim = next(e for e in ok("get_component_faces", component="Pin-1", edge_type="circle")["edges"] if e["edge"] == pin_rim["edge"])
+m = ok("add_mate", type="coincident", first={"component": "Plate-1", "face": top["face"]}, second={"component": "Pin-1", "edge_point": pin_rim["point"]})
+check("coincident: a circular edge seated on a face, picked by a point", m["placement"][1]["free"] == ["turn about Z"]
+      and m["placement"][1]["pose"]["origin"][2] == 10, m)
+be = ok("get_component_faces", component="Block-1", edge_type="line")["edges"]
+b_corner = next(e for e in be if e["direction"] in ([0, 0, 1], [0, 0, -1]))
+b_along = next(e for e in be if abs(e["direction"][2]) < 1e-6)
+bf = ok("get_component_faces", component="Block-1", face_type="plane")["faces"]
+b_bottom = min(bf, key=lambda f: f["point"][2])
+ok("add_mate", type="concentric", first={"component": "Plate-1", "edge": corner["edge"]}, second={"component": "Block-1", "edge": b_corner["edge"]})
+m = ok("add_mate", type="coincident", first={"component": "Plate-1", "face": top["face"]}, second={"component": "Block-1", "face": b_bottom["face"]},
+       alignment="anti_aligned")
+check("a block on a corner edge can still turn about it", m["placement"][1]["free"] == ["turn about Z"], m)
+m = ok("add_mate", type="parallel", first={"component": "Plate-1", "edge": along_x["edge"]}, second={"component": "Block-1", "edge": b_along["edge"]})
+check("parallel straight edges: the block is fully defined", m["placement"][1]["definition"] == "fully_defined", m)
+for label, kw, words in (
+        ("a straight edge for a coincident mate", dict(type="coincident", first={"component": "Plate-1", "face": top["face"]},
+                                                       second={"component": "Pin-1", "edge": b_corner["edge"]}), "a straight edge"),
+        ("an edge number out of range", dict(type="concentric", first={"component": "Plate-1", "edge": 999},
+                                            second={"component": "Pin-1", "edge": pin_rim["edge"]}), "edges 1 to")):
+    r = call("add_mate", **kw)
+    check(f"add_mate refuses {label}", not r["ok"] and words in r["error"]["message"], r)
+ck = ok("check_assembly")
+check("check_assembly: edge mates hold", ck["mates_not_holding"] == 0 and ck["fully_defined"] == 2 and len(ck["mates"]) == 5
+      and ck["mates"][0]["faces"] == [f"edge {rim['edge']}", f"edge {pin_rim['edge']}"], ck)
+ok("save_document")
+ok("close_document")
+
+# --- subassemblies ----------------------------------------------------------------------------------------------------------
+tpath = os.path.join(folder, "Top Assembly.FCStd")
+ok("create_new_assembly", name="Top Assembly", path=tpath)
+ok("insert_component", path=plate)
+c = ok("insert_component", path=spath, z=50, rotate_z=20)
+lc = ok("list_components")
+sub = lc["components"][1]
+check("a saved assembly goes in as a subassembly of its parts", c["kind"] == "subassembly" and c["component"] == "Spring Assembly-1"
+      and sub["kind"] == "subassembly" and sub["parts"] == ["Plate-1", "Spring-1", "Block-1"] and not c["fixed"]
+      and c["volume"] > 40 * 40 * 10, (c, sub))
+sf = ok("get_component_faces", component="Spring Assembly-1", face_type="plane")
+check("a subassembly's faces are numbered across its parts, each with its part", sf["kind"] == "subassembly"
+      and {f["part"] for f in sf["faces"]} >= {"Plate-1", "Block-1"}, sf)
+sub_bottom = min((f for f in sf["faces"] if f["part"] == "Plate-1" and f["normal"][2] < -0.99), key=lambda f: f["point"][2])
+top = next(f for f in ok("get_component_faces", component="Plate-1", face_type="plane")["faces"] if f["normal"] == [0, 0, 1])
+ok("add_mate", type="coincident", first={"component": "Plate-1", "face": top["face"]}, second={"component": "Spring Assembly-1", "face": sub_bottom["face"]},
+   alignment="anti_aligned")
+ok("add_mate", type="coincident", first={"component": "Plate-1", "plane": "XZ"}, second={"component": "Spring Assembly-1", "plane": "XZ"}, alignment="aligned")
+m = ok("add_mate", type="coincident", first={"component": "Plate-1", "plane": "YZ"}, second={"component": "Spring Assembly-1", "plane": "YZ"}, alignment="aligned")
+check("a subassembly mated by a face and its own origin planes is fully defined", m["placement"][1]["definition"] == "fully_defined"
+      and m["placement"][1]["pose"]["origin"] == [0, 0, 10] and m["placement"][1]["pose"]["rotation"] == [0, 0, 0], m)
+sf = ok("get_component_faces", component="Spring Assembly-1", face_type="plane")
+check("the subassembly's parts moved with it", min(f["point"][2] for f in sf["faces"] if f["part"] == "Plate-1") == 10, sf)
+ck = ok("check_assembly")
+check("check_assembly with a subassembly: placed, mates holding, no interference, every part without material listed",
+      ck["fully_defined"] == 2 and ck["mates_not_holding"] == 0 and ck["interference_count"] == 0 and ck["mass_kg"] is None
+      and "Spring Assembly-1/Spring-1" in ck["without_material"] and ck["bounding_box"]["max"][2] > 20, ck)
+r = call("close_document", document="Spring Assembly")
+check("a subassembly an open assembly uses cannot be closed", not r["ok"] and r["error"]["code"] == "in_use", r)
+ok("save_document")
+ok("close_document")
 for d in ok("list_documents"):
-    if d["label"] in ("Plate", "Pin", "Block", "Spring"):
+    if d["label"] in ("Plate", "Spring", "Block", "Spring Assembly"):
+        r = call("close_document", document=d["document"])
+        assert r["ok"] or r["error"]["code"] in ("no_document", "in_use"), r
+o = ok("open_document", path=tpath)
+ck = ok("check_assembly", document=o["document"])
+check("a saved assembly with a subassembly opens with its mates holding", ck["fully_defined"] == 2 and ck["mates_not_holding"] == 0
+      and ck["mates"][0]["faces"] == [top["face"], sub_bottom["face"]], ck)
+rm = ok("remove_from_assembly", names=["Spring Assembly-1"], document=o["document"])
+check("removing a subassembly takes its mates and its parts' links", rm["components"] == ["Spring Assembly-1"]
+      and len(rm["mates_removed_with_components"]) == 3 and rm["components_left"] == 1
+      and ok("check_assembly", document=o["document"])["component_count"] == 1, rm)
+ok("close_document", document=o["document"])
+for d in sorted(ok("list_documents"), key=lambda d: d["kind"] != "assembly"):   # assemblies first: they hold the parts
+    if d["label"] in ("Spring Assembly", "Plate", "Pin", "Block", "Spring"):
         r = call("close_document", document=d["document"])   # one may have closed with another
         assert r["ok"] or r["error"]["code"] == "no_document", r
 for f in os.listdir(folder):
