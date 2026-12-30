@@ -515,6 +515,17 @@ check("a colour change keeps the transparency", ok("get_model_summary", document
       == {"color": "#1F4FBF", "transparency": 40})
 ok("undo", document=o["document"])
 check("undo takes back set_appearance", ok("get_model_summary", document=o["document"])["bodies"][0]["appearance"]["color"] == "#CC3333")
+look = {"color": "#CC3333", "transparency": 40}
+ok("create_sketch", plane="XY", document=o["document"])
+ok("draw_shapes", shapes=[{"type": "circle", "x": 0, "y": 0, "radius": 2}], document=o["document"])
+ok("pad", depth=3, reverse=True, name="Colour Peg", document=o["document"])
+s = ok("get_model_summary", document=o["document"])
+check("a feature added to a coloured part takes the part's colour", s["bodies"][0]["appearance"] == look, s)
+ok("fillet", edges=[[2, 0, -3]], radius=0.5, document=o["document"])
+check("and the next one too", ok("get_model_summary", document=o["document"])["bodies"][0]["appearance"] == look)
+ok("undo", document=o["document"])
+ok("undo", document=o["document"])
+check("undo takes the new features back, and the colour stays", ok("get_model_summary", document=o["document"])["bodies"][0]["appearance"] == look)
 for label, kw, words in (("a word that is no colour", dict(color="sky"), "is not a colour"),
                          ("a bad hex colour", dict(color="#12345"), "is not a colour"),
                          ("transparency over 100", dict(color="red", transparency=120), "transparency must be"),
