@@ -59,7 +59,7 @@ Or by hand: download `FreeCAD-MCP-NET-addon-<version>.zip` from the [latest rele
 - Linux: `~/.local/share/FreeCAD/v26-3/Mod/`
 - macOS: `~/Library/Application Support/FreeCAD/v26-3/Mod/` (untested)
 
-In FreeCAD's Python console, `App.getUserAppDataDir()` shows the folder that holds `Mod`. A clone of this repository works the same way: FreeCAD finds the add-on through the `package.xml` at its top.
+To update by hand, delete the old `Mod/FreeCAD-MCP-NET` folder before unzipping the new one, so no files from the old version stay behind. In FreeCAD's Python console, `App.getUserAppDataDir()` shows the folder that holds `Mod`. A clone of this repository works the same way: FreeCAD finds the add-on through the `package.xml` at its top.
 
 Then:
 
@@ -246,6 +246,7 @@ Lengths are millimetres unless `set_units` or a tool's own `unit` says otherwise
 
 ## Implementation notes
 
+- **Layout.** The add-on is a namespaced FreeCAD module, `freecad.mcp_net`, in `addon/FreeCAD-MCP-NET/freecad/mcp_net/`. FreeCAD finds it through the `<subdirectory>` in `package.xml`, imports the package at every start, with or without its window, and runs `init_gui.py` when it has one. The package itself loads nothing, so FreeCAD starts as fast as without it: the modelling code (`operations.py`) loads when the server starts.
 - **One request, one undo step.** The add-on runs every change on FreeCAD's GUI thread inside a document transaction. It recomputes afterwards, and if the call failed or left a feature in error it aborts the transaction, so nothing half-built stays in the model, and `undo` reverts exactly one tool call.
 - **Units.** FreeCAD keeps the model in millimetres; only what goes in and comes out changes. The add-on converts a call's lengths and points to millimetres, and its reply's lengths, points, areas and volumes back, so every tool works the same way in any unit; a reply that holds measurements says its `unit`. Angles stay degrees, mass kg and density kg/m³. Feature names follow the unit (`Pad 0.5in`). The session starts in mm each time the server starts.
 - **Checkpoints.** Each change's undo step is named after its operation and numbered (`pocket #12`). A checkpoint remembers the newest step when it is made; rolling back undoes every step above it, so the part is exactly as it was, and refuses if that step has been undone or has dropped off FreeCAD's undo history. FreeCAD keeps 20 steps unless *Maximum Undo/Redo steps* is raised under Preferences > General > Document. Checkpoints last until the document is closed.
