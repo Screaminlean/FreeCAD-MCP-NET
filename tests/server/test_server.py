@@ -69,8 +69,9 @@ expected = {"get_freecad_info", "create_new_part", "open_document", "save_docume
             "create_checkpoint", "list_checkpoints", "rollback_to_checkpoint", "delete_checkpoint",
             "sweep", "loft", "create_3d_sketch", "draw_3d_shapes", "helix", "set_units", "get_document_info", "edit_sketch", "list_dimensions", "set_dimensions", "read_dxf", "dxf_to_sketch", "export_dxf",
             "create_new_assembly", "insert_component", "move_component", "list_components", "get_component_faces", "add_mate", "edit_mate", "remove_from_assembly", "check_assembly",
-            "sheet_metal_base_flange", "sheet_metal_edge_flange", "sheet_metal_hem", "sheet_metal_tab", "sheet_metal_sketched_bend", "sheet_metal_flat_pattern", "sheet_metal_settings", "export_flat_pattern"}
-check("all 69 tools are listed", set(names) == expected, set(names) ^ expected)
+            "sheet_metal_base_flange", "sheet_metal_edge_flange", "sheet_metal_hem", "sheet_metal_tab", "sheet_metal_sketched_bend", "sheet_metal_flat_pattern", "sheet_metal_settings", "export_flat_pattern",
+            "shell", "thread"}
+check("all 71 tools are listed", set(names) == expected, set(names) ^ expected)
 check("the modelling prompt is listed", any(p["name"] == "modeling_strategy" for p in rpc("prompts/list")["prompts"]))
 
 def no_token_server(token_text):
@@ -406,6 +407,21 @@ _, docs = ok("list_open_documents")
 for d in (docs if isinstance(docs, list) else docs.get("documents", [])):
     if d.get("label") in ("MCP Plate", "MCP Pin"):
         ok("close_document", document=d["document"])
+
+ok("create_new_part", name="MCP Shell")
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 40, "y2": 30}])
+ok("extrude_sketch", depth=20)
+text, sh = ok("shell", thickness=2, faces=[[20, 15, 20]])
+check("shell says how it hollowed the part", "Shelled 2 mm inward, 1 open face(s), as 'Shell 2mm'" in text and "(-16848)" in text, text)
+ok("close_document")
+ok("create_new_part", name="MCP Thread")
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "circle", "x": 0, "y": 0, "radius": 4}])
+ok("extrude_sketch", depth=30)
+text, th = ok("thread", face=[4, 0, 25], size="M8", length=20)
+check("thread says what it cut", "Cut an external right-hand M8x1.25 thread, 20 mm long, as 'Thread M8x1.25'" in text, text)
+ok("close_document")
 
 # sheet metal through the server (needs the SheetMetal workbench in the sandbox FreeCAD)
 ok("create_new_part", name="MCP Sheet")

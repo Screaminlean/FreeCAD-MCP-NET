@@ -1,4 +1,4 @@
-"""PartDesign features: pad, pocket, fillet and chamfer, plus listing, renaming and undo.
+"""PartDesign features: pad, pocket, fillet, chamfer and shell, plus listing, renaming and undo.
 
 Each feature reply gives the feature's name and the part's volume before and after, so a feature that changed nothing
 (a pocket that misses the part, say) shows. A feature that comes out in error is undone with the rest of the call.
@@ -214,6 +214,86 @@ def chamfer(edges, distance=2, name=None, document=None):
     """Bevels the edges that the points [x, y, z] lie on, ``distance`` mm each way."""
     d = model.number(distance, "distance", positive=True)
     return _dress_up("Chamfer", edges, "Size", d, name, document)
+
+
+@op("shell", modifies=True)
+def shell(thickness, faces=None, outward=False, name=None, document=None):
+    """Hollows the part to walls ``thickness`` thick (sharp corners), as SolidWorks' Shell does. With ``faces``, points
+    [x, y, z] on faces to leave open, it is PartDesign Thickness; without, the part becomes a closed hollow body: a
+    PartDesign Boolean cutting out a copy of the part offset by the thickness (Part Offset). Walls are inside the part's
+    faces, or outside them with ``outward``."""
+    doc = documents.find(document)
+    wanted = naming.check(doc, name)
+    t = model.number(thickness, "thickness", positive=True)
+    b = model.body(doc)
+    shape = model.solid(b)
+    if shape is None:
+        raise OpError(f"{b.Label} has no solid yet.")
+    if faces is None:
+        faces = []
+    if not isinstance(faces, list) or len(faces) > 20:
+        raise OpError("faces must be a list of up to 20 points [x, y, z], one on each face to leave open (from get_geometry); "
+                      "leave it out for a closed hollow body.")
+    names = []
+    for i, p in enumerate(faces):
+        n, _ = model.face_at(shape, model.point(p, f"faces[{i}]"), f"faces[{i}]")
+        if n in names:
+            raise OpError(f"faces[{i}] names the same face as an earlier point.")
+        names.append(n)
+    v0 = model.volume(doc)
+    base = b.Tip
+    fallback = f"Shell {naming.length(t)}"
+    if names:
+        feat = b.newObject("PartDesign::Thickness", "Shell")
+        feat.Base = (base, names)
+        feat.Value = t
+        feat.Mode = "Skin"
+        feat.Join = "Intersection"
+        feat.Reversed = not outward   # FreeCAD's Reversed puts the walls inside the faces
+        reply = _finish(doc, feat, None, wanted, fallback, v0, "Shell")
+    else:
+        helpers = []
+        if outward:   # grow the part by the thickness, then cut out the part as it was
+            grown = doc.addObject("Part::Offset", "ShellOuter")
+            grown.Source, grown.Value, grown.Mode, grown.Join, grown.Fill = base, t, "Skin", "Intersection", False
+            fuse = b.newObject("PartDesign::Boolean", "ShellGrow")
+            fuse.Type = "Fuse"
+            fuse.Group = [grown]
+            cavity = doc.addObject("Part::Refine", "ShellCavity")
+            cavity.Source = base
+            helpers += [grown, cavity, fuse]
+        else:
+            cavity = doc.addObject("Part::Offset", "ShellCavity")
+            cavity.Source, cavity.Value, cavity.Mode, cavity.Join, cavity.Fill = base, -t, "Skin", "Intersection", False
+            helpers.append(cavity)
+        feat = b.newObject("PartDesign::Boolean", "Shell")
+        feat.Type = "Cut"
+        feat.Group = [cavity]
+        doc.recompute()
+        for h in helpers:
+            if "Invalid" in h.State or h.Shape.isNull() or (h.isDerivedFrom("Part::Offset") and not h.Shape.Solids):
+                raise OpError(f"FreeCAD could not offset {b.Label} by {naming.length(t)}: walls that thick may not fit "
+                              "(try thinner).", "feature_error")
+            model.hide(h)
+        _mark_shell(helpers)
+        reply = _finish(doc, feat, None, wanted, fallback, v0, "Shell")
+    s = model.solid(b)
+    if s is None or len(s.Solids) != 1 or abs(reply["volume_change"]) < 1e-6:
+        raise OpError(f"FreeCAD could not shell {b.Label} to {naming.length(t)}: walls that thick may not fit (try thinner), "
+                      "or the open faces leave nothing to hollow.", "feature_error")
+    reply["faces_removed"] = len(names)
+    reply["closed"] = not names
+    reply["thickness"] = t
+    reply["outward"] = bool(outward)
+    return reply
+
+
+def _mark_shell(objs):
+    """Notes on a closed shell's helper objects that they belong to it (so a reader of the tree knows)."""
+    for o in objs:
+        if "MCPShellPart" not in o.PropertiesList:
+            o.addProperty("App::PropertyBool", "MCPShellPart", "MCP", "Part of a closed shell made by the FreeCAD-MCP-NET add-on")
+        o.MCPShellPart = True
 
 
 @op("list_features")
