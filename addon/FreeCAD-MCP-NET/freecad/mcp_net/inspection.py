@@ -8,7 +8,7 @@ import tempfile
 import FreeCAD as App
 import Part
 
-from . import documents, materials, model
+from . import appearance, documents, materials, model
 from .registry import OpError, op
 
 
@@ -31,6 +31,9 @@ def get_model_summary(document=None):
         entry["material"] = name
         if density is not None:
             entry["density_kg_m3"] = round(density, 3)
+        look = appearance.body_color(b)
+        if look is not None:
+            entry["appearance"] = look
         if s is not None:
             entry.update(volume=round(s.Volume, 3), area=round(s.Area, 3), solids=len(s.Solids),
                          valid=bool(s.isValid()), bounding_box=_box(s.BoundBox))

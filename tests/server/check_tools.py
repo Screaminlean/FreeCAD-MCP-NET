@@ -15,7 +15,7 @@ EXPECTED = {
     "get_model_summary", "get_view", "export_model", "read_pdf",
             "get_feature_parameters", "edit_extrude", "edit_fillet_edges", "suppress_features", "revolve_sketch", "hole_wizard",
             "linear_pattern", "circular_pattern", "mirror_features",
-            "list_materials", "set_material", "create_plane",
+            "list_materials", "set_material", "set_appearance", "create_plane",
             "create_checkpoint", "list_checkpoints", "rollback_to_checkpoint", "delete_checkpoint",
             "sweep", "loft", "create_3d_sketch", "draw_3d_shapes", "helix", "set_units", "get_document_info", "edit_sketch", "list_dimensions", "set_dimensions", "read_dxf", "dxf_to_sketch", "export_dxf",
             "create_new_assembly", "insert_component", "move_component", "list_components", "get_component_faces", "add_mate", "edit_mate", "remove_from_assembly", "check_assembly",
