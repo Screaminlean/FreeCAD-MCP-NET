@@ -331,7 +331,7 @@ def helix(sketch=None, pitch=None, revolutions=None, height=None, clockwise=Fals
     notes = []
     naming.name_sketch(doc, s, wanted, "Sketch", notes)
     model.hide(curve)
-    model.hide(s)
+    model.hide_sketch(s)
     rise = curve.Placement.Rotation.multVec(App.Vector(0, 0, 1))
     if not expr:
         notes.append(f"{s.Label}'s circle has no diameter dimension, so the helix keeps the {naming.length(radius)} radius "

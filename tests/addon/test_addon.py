@@ -530,6 +530,34 @@ check("the colour is saved with the part", ok("get_model_summary", document=o["d
 ok("close_document", document=o["document"])
 os.remove(mpath)
 
+# --- showing and hiding ---
+vd = ok("new_document", name="Visibility Test")["document"]
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 20, "y2": 10}])
+ok("pad", depth=5)
+ok("create_plane", kind="offset", reference="Top", distance=10, name="High")
+shown = lambda: {f["name"]: f.get("visible") for f in ok("list_features")["features"]}
+check("a new datum plane shows until it is used", shown()["High"] is True, shown())
+ok("create_sketch", plane="High")
+ok("draw_shapes", shapes=[{"type": "circle", "x": 10, "y": 5, "radius": 3}])
+ok("pad", depth=5, name="Boss")
+v = shown()
+check("a feature built on a datum plane hides the plane and its sketch", v["High"] is False and v["Boss Sketch"] is False
+      and v["Boss"] is True, v)
+sv = ok("set_visibility", visible=True, datum_planes=True)
+check("set_visibility shows every datum plane", sv["kind"] == "part" and sv["changed"] == ["High"] and shown()["High"] is True, sv)
+ok("undo")
+check("undo takes back set_visibility", shown()["High"] is False)
+sv = ok("set_visibility", visible=True, names=["Boss Sketch", "Boss"])
+check("set_visibility by name says what changed and what already was", sv["changed"] == ["Boss Sketch"]
+      and sv["unchanged"] == ["Boss"] and shown()["Boss Sketch"] is True, sv)
+for label, kw, words in (("nothing to change", dict(visible=False), "Say what to show or hide"),
+                         ("mates in a part", dict(visible=False, mates=True), "is a part"),
+                         ("an unknown name", dict(visible=False, names=["Wing"]), "No body, feature, sketch or plane named 'Wing'")):
+    r = call("set_visibility", **kw)
+    check(f"set_visibility refuses {label}", not r["ok"] and words in r["error"]["message"], r)
+ok("close_document", document=vd)
+
 ed = ok("new_document", name="Empty Info")["document"]
 di = ok("get_document_info")
 check("get_document_info on an empty document", di["bodies"] == [] and di["total_volume"] == 0 and di["total_mass_kg"] is None
@@ -1122,6 +1150,20 @@ mv = ok("move_component", component="Block-1", x=100)
 check("mates hold a component that is moved", mv["pose"]["origin"][0] == 0 and any("moved it back" in n for n in mv["notes"]), mv)
 c = ok("insert_component", path=block, x=5, y=5, z=2)
 check("the same part again is Block-2", c["component"] == "Block-2", c)
+sv = ok("set_visibility", visible=False, mates=True)
+check("mate markers start hidden", sv["kind"] == "assembly" and sv["changed"] == [] and "Joints" in sv["unchanged"]
+      and "Concentric1" in sv["unchanged"], sv)
+sv = ok("set_visibility", visible=True, mates=True)
+check("set_visibility shows the mate markers", "Joints" in sv["changed"] and "Distance1" in sv["changed"], sv)
+sv = ok("set_visibility", visible=False, names=["Concentric1", "Block-2"])
+check("set_visibility hides a mate and a component by name", sv["changed"] == ["Concentric1", "Block-2"], sv)
+sv = ok("set_visibility", visible=False, mates=True)
+check("hiding the markers again leaves the one already hidden", "Concentric1" in sv["unchanged"] and "Joints" in sv["changed"], sv)
+ok("set_visibility", visible=True, names=["Block-2"])
+for label, kw, words in (("datum planes in an assembly", dict(visible=False, datum_planes=True), "is an assembly"),
+                         ("an unknown component", dict(visible=False, names=["Wing-1"]), "No component or mate named 'Wing-1'")):
+    r = call("set_visibility", **kw)
+    check(f"set_visibility refuses {label}", not r["ok"] and words in r["error"]["message"], r)
 ck = ok("check_assembly")
 check("check_assembly: definitions, mates holding, an interference", ck["solver"] == "ok" and ck["component_count"] == 4
       and ck["fully_defined"] == 2 and ck["under_defined"] == 2 and ck["mates_not_holding"] == 0 and len(ck["mates"]) == 5

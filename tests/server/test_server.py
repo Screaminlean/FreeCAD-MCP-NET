@@ -66,13 +66,13 @@ expected = {"get_freecad_info", "create_new_part", "open_document", "save_docume
             "get_model_summary", "get_view", "export_model", "read_pdf",
             "get_feature_parameters", "edit_extrude", "edit_fillet_edges", "suppress_features", "revolve_sketch", "hole_wizard",
             "linear_pattern", "circular_pattern", "mirror_features",
-            "list_materials", "set_material", "set_appearance", "create_plane",
+            "list_materials", "set_material", "set_appearance", "set_visibility", "create_plane",
             "create_checkpoint", "list_checkpoints", "rollback_to_checkpoint", "delete_checkpoint",
             "sweep", "loft", "create_3d_sketch", "draw_3d_shapes", "helix", "set_units", "get_document_info", "edit_sketch", "list_dimensions", "set_dimensions", "read_dxf", "dxf_to_sketch", "export_dxf",
             "create_new_assembly", "insert_component", "move_component", "list_components", "get_component_faces", "add_mate", "edit_mate", "remove_from_assembly", "check_assembly",
             "sheet_metal_base_flange", "sheet_metal_edge_flange", "sheet_metal_hem", "sheet_metal_tab", "sheet_metal_sketched_bend", "sheet_metal_flat_pattern", "sheet_metal_settings", "export_flat_pattern",
             "shell", "thread"}
-check("all 71 tools are listed", set(names) == expected, set(names) ^ expected)
+check("all 73 tools are listed", set(names) == expected, set(names) ^ expected)
 check("the modelling prompt is listed", any(p["name"] == "modeling_strategy" for p in rpc("prompts/list")["prompts"]))
 
 def no_token_server(token_text):
@@ -227,6 +227,10 @@ check("set_material over MCP, and the mass in get_model_summary", sm["density_kg
       and abs(summ["total_mass_kg"] - summ["total_volume"] * 7.9e-6) < 1e-6 and ", mass " in text2 and " kg." in text2, (text, text2))
 text, ap = ok("set_appearance", color="steel", transparency=25)
 check("set_appearance over MCP", ap["color"] == "#8C96A0" and text.startswith("[SUCCESS] Colour set to #8C96A0 on 1 body(s), 25% transparent: Body."), text)
+text, sv = ok("set_visibility", visible=False, names=["Knob"])
+check("set_visibility over MCP", sv["changed"] == ["Knob"] and text.startswith("[SUCCESS] Hidden 1 object(s): Knob."), text)
+text, sv = ok("set_visibility", visible=False, names=["Knob"])
+check("set_visibility over MCP, nothing to change", sv["changed"] == [] and text.startswith("[SUCCESS] Nothing changed: already hidden."), text)
 ok("close_document")
 
 # 3D sketches and helixes

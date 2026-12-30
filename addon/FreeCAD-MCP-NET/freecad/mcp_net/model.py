@@ -180,3 +180,13 @@ def volume(doc):
 def hide(obj):
     if getattr(App, "GuiUp", False) and getattr(obj, "ViewObject", None) is not None:
         obj.ViewObject.Visibility = False
+
+
+def hide_sketch(s):
+    """Hides a sketch a feature was just built from, and the datum planes it is drawn on: once used, they would only
+    clutter the view (set_visibility shows them again)."""
+    hide(s)
+    for ref in getattr(s, "AttachmentSupport", None) or []:
+        target = ref[0] if isinstance(ref, (tuple, list)) else ref
+        if getattr(target, "TypeId", "") == "PartDesign::Plane":
+            hide(target)

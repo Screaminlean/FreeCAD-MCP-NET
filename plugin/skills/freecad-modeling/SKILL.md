@@ -32,7 +32,9 @@ their unit when it matters.
    and, if wanted, `export_model` (STEP for CAD, STL for printing).
 8. When the look matters (a render, a video, telling parts apart), `set_appearance` with a `color` (hex or a name):
    on a part, before saving it, so every assembly that uses it shows the colour; in an assembly, on `components`, to
-   colour them there only. A material does not change the colour.
+   colour them there only. A material does not change the colour. A datum plane hides once a feature is built on it,
+   and mate markers start hidden; `set_visibility` shows or hides anything else by name (a body, sketch, plane,
+   component or mate), every `datum_planes` of a part, or every `mates` marker of an assembly.
 
 ## Names
 Give each feature a meaningful `name` ("Mounting Hole", "Vent Slot"): it shows in FreeCAD's model tree, and the feature's

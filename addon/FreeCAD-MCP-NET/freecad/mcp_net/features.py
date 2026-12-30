@@ -77,7 +77,7 @@ def _finish(doc, feat, s, wanted, fallback, v0, what, role="Sketch"):
     label = naming.apply(doc, feat, wanted, fallback)
     naming.name_sketch(doc, s, wanted, role, notes)
     if s is not None:
-        model.hide(s)
+        model.hide_sketch(s)
     v1 = model.volume(doc)
     if abs(v1 - v0) < 1e-9:
         notes.append("The part's volume did not change, so the feature may lie outside the part; check with get_view.")
@@ -313,6 +313,8 @@ def list_features(document=None):
                 entry["inactive"] = True   # every feature using it is suppressed
             if o.TypeId == "Sketcher::SketchObject":
                 entry["definition"] = model.definition(o)["definition"]
+            if documents.gui_up() and getattr(o, "ViewObject", None) is not None:
+                entry["visible"] = bool(o.ViewObject.Visibility)
             out.append(entry)
     return {"features": out}
 
