@@ -387,6 +387,9 @@ text, m = ok("add_mate", type="coincident", first={"component": "MCP Plate-1", "
 check("a coincident face makes the pin fully defined", "MCP Pin-1 is fully defined" in text, text)
 err, content = tool("add_mate", type="angle", first={"component": "MCP Plate-1", "face": top}, second={"component": "MCP Pin-1", "face": end})
 check("an angle mate needs its angle", err and "needs angle" in content[0]["text"], content)
+err, content = tool("add_mate", type="coincident", first={"component": "MCP Plate-1", "plane": "XY"}, second={"component": "MCP Pin-1", "axis": "Z"})
+check("add_mate passes origin planes and axes through", err and "the XY plane of MCP Plate-1 is a plane and the Z axis of MCP Pin-1 is an axis"
+      in content[0]["text"], content)
 text, ck = ok("check_assembly")
 check("check_assembly sums it up", text.startswith("[SUCCESS] 2 component(s): 2 fully defined, 0 under defined; 2 mate(s), 0 not holding; 0 interference(s)"), text)
 text, lc = ok("list_components")

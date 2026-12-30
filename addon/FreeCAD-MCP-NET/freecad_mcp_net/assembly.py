@@ -3,6 +3,8 @@
 A component is an App::Link to the Body of a saved part document, named after the part ("Plate-1", "Plate-2"). Mates are
 FreeCAD joints between faces of two components: coincident, distance and tangent are Distance joints, concentric is a
 Cylindrical joint (a Slider with lock_rotation), and parallel, perpendicular and angle are the joints of those names.
+A side of a mate can also be one of the component's origin planes (XY, XZ, YZ) or axes (X, Y, Z), for parts with no
+usable faces, such as a swept spring: an origin plane stands in for a flat face and an origin axis for a cylinder.
 
 FreeCAD's solver silently drops a joint it finds redundant, and it counts a joint that contradicts the others as
 redundant too, so every mate is checked on the faces themselves after solving: a mate that does not hold is undone.
@@ -226,24 +228,69 @@ def face_entry(i, f):
     return entry
 
 
+def _datum(comp, ref):
+    """(subname, datum object) of one of a component's origin planes ("XY", "XZ", "YZ") or axes ("X", "Y", "Z")."""
+    body = comp.LinkedObject
+    origin = getattr(body, "Origin", None) if body is not None else None
+    if body is None or body.TypeId != "PartDesign::Body" or origin is None:
+        raise OpError(f"{comp.Label} is not a body, so it has no origin planes or axes: mate it by its faces.", "no_origin")
+    role = ref + ("_Plane" if len(ref) == 2 else "_Axis")
+    for o in origin.OriginFeatures:
+        if getattr(o, "Role", "") == role:
+            return f"{origin.Name}.{o.Name}.", o
+    raise OpError(f"{comp.Label}'s body has no {role}.", "no_origin")
+
+
+def _sub(comp, ref):
+    """The joint subname of one side: FaceN, or the path to an origin plane or axis."""
+    return f"Face{ref}" if isinstance(ref, int) else _datum(comp, ref)[0]
+
+
+def _ref_name(ref):
+    """How a side is named in replies: its face number, or "XY plane", "Z axis"."""
+    return ref if isinstance(ref, int) else f"{ref} {'plane' if len(ref) == 2 else 'axis'}"
+
+
+def _ref_label(comp, ref):
+    return f"face {ref} of {comp.Label}" if isinstance(ref, int) else f"the {_ref_name(ref)} of {comp.Label}"
+
+
 def _side(asm, ref, label):
-    """(component, face number) for one side of a mate: a face by number, or by a point on it."""
+    """(component, reference) for one side of a mate: a face number (by number, or by a point on it), or the name of one of
+    the component's origin planes (XY, XZ, YZ) or axes (X, Y, Z)."""
     if not isinstance(ref, dict):
-        raise OpError(f"{label} must be an object with component and face (or point)")
+        raise OpError(f"{label} must be an object with component and one of face, point, plane or axis")
     comp = _component(asm, ref.get("component"))
+    given = {k: ref.get(k) for k in ("face", "point", "plane", "axis") if ref.get(k) is not None}
+    if len(given) != 1:
+        raise OpError(f"{label}: give one of face (a number from get_component_faces), point (on the face), plane (the "
+                      "component's origin plane XY, XZ or YZ) or axis (its origin axis X, Y or Z)")
+    if "plane" in given or "axis" in given:
+        key = "plane" if "plane" in given else "axis"
+        allowed = ("XY", "XZ", "YZ") if key == "plane" else ("X", "Y", "Z")
+        name = str(given[key]).strip().upper()
+        if name not in allowed:
+            raise OpError(f"{label}: {key} must be {', '.join(allowed[:-1])} or {allowed[-1]}")
+        _datum(comp, name)
+        return comp, name
     faces = comp.Shape.Faces
-    n, p = ref.get("face"), ref.get("point")
-    if (n is None) == (p is None):
-        raise OpError(f"{label}: give face (a number from get_component_faces) or point (on the face), not both")
+    n = given.get("face")
     if n is not None:
         if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= len(faces):
             raise OpError(f"{label}: {comp.Label} has faces 1 to {len(faces)}; take the number from get_component_faces")
         return comp, n
-    name, _ = model.face_at(comp.Shape, model.point(p, f"{label} point"), f"{label} point")
+    name, _ = model.face_at(comp.Shape, model.point(given["point"], f"{label} point"), f"{label} point")
     return comp, int(name[4:])
 
 
 def _geometry(comp, n):
+    if isinstance(n, str):
+        # An origin plane's normal is its local Z; an origin axis runs along its local X.
+        sub, _ = _datum(comp, n)
+        plc = comp.getPlacementOf(sub)
+        plane = len(n) == 2
+        d = plc.Rotation.multVec(App.Vector(0, 0, 1) if plane else App.Vector(1, 0, 0)).normalize()
+        return {"kind": "plane" if plane else "axis", "point": App.Vector(plc.Base), "dir": d}
     f = comp.Shape.Faces[n - 1]
     kind = _kind(f)
     from .inspection import _point_on
@@ -328,8 +375,17 @@ def _faces_of(joint):
     out = []
     for ref in (joint.Reference1, joint.Reference2):
         comp, subs = ref if ref else (None, [""])
-        sub = (subs[0] if subs else "").split(".")[-1]
-        out.append((comp, int(sub[4:]) if sub.startswith("Face") and sub[4:].isdigit() else None))
+        names = (subs[0] if subs else "").split(".")
+        sub, which = names[-1], None
+        if sub.startswith("Face") and sub[4:].isdigit():
+            which = int(sub[4:])
+        elif not sub and len(names) >= 2 and comp is not None and comp.LinkedObject is not None:
+            # an origin plane or axis: "Origin.XY_Plane."
+            datum = comp.LinkedObject.Document.getObject(names[-2])
+            role = getattr(datum, "Role", "") if datum is not None else ""
+            if role.endswith(("_Plane", "_Axis")):
+                which = role.split("_")[0]
+        out.append((comp, which))
     return out[::-1] if getattr(joint, "Swapped", False) else out
 
 
@@ -358,7 +414,8 @@ def mate_entry(joint):
     (c1, n1), (c2, n2) = _faces_of(joint)
     spec = _spec(joint)
     entry = {"name": joint.Label, "type": spec["kind"] or joint.JointType.lower(), "freecad_joint": joint.JointType,
-             "components": [c1.Label if c1 else None, c2.Label if c2 else None], "faces": [n1, n2],
+             "components": [c1.Label if c1 else None, c2.Label if c2 else None],
+             "faces": [None if n is None else _ref_name(n) for n in (n1, n2)],
              "holds": holds, "suppressed": bool(getattr(joint, "Suppressed", False))}
     if spec["kind"] == "distance":
         entry["distance"] = spec["distance"]
@@ -611,14 +668,15 @@ def add_mate(type, first, second, distance=None, angle=None, flip=False, alignme
         raise OpError("A mate joins two different components.")
     g1, g2 = _geometry(c1, n1), _geometry(c2, n2)
     k1, k2 = g1["kind"], g2["kind"]
-    need = {"coincident": ("plane", "plane"), "distance": ("plane", "plane"), "concentric": ("cylinder", "cylinder")}
-    if kind in need and (k1, k2) != need[kind]:
-        raise OpError(f"A {kind} mate needs two {need[kind][0]} faces; face {n1} of {c1.Label} is {k1} and face {n2} of "
-                      f"{c2.Label} is {k2}.", "wrong_faces")
+    what = f"{_ref_label(c1, n1)} is {'an' if k1 == 'axis' else 'a'} {k1} and {_ref_label(c2, n2)} is {'an' if k2 == 'axis' else 'a'} {k2}"
+    if kind in ("coincident", "distance") and (k1, k2) != ("plane", "plane"):
+        raise OpError(f"A {kind} mate needs two flat faces or origin planes; {what}.", "wrong_faces")
+    if kind == "concentric" and not {k1, k2} <= {"cylinder", "axis"}:
+        raise OpError(f"A concentric mate needs two cylinders or origin axes; {what}.", "wrong_faces")
     if kind == "tangent" and sorted((k1, k2)) != ["cylinder", "plane"]:
-        raise OpError(f"A tangent mate needs a flat face and a cylinder; these are {k1} and {k2}.", "wrong_faces")
-    if kind in ("parallel", "perpendicular", "angle") and not {k1, k2} <= {"plane", "cylinder"}:
-        raise OpError(f"A {kind} mate needs flat faces or cylinders (their axes); these are {k1} and {k2}.", "wrong_faces")
+        raise OpError(f"A tangent mate needs a flat face and a cylinder; {what}.", "wrong_faces")
+    if kind in ("parallel", "perpendicular", "angle") and not {k1, k2} <= {"plane", "cylinder", "axis"}:
+        raise OpError(f"A {kind} mate needs flat faces, origin planes, cylinders or origin axes; {what}.", "wrong_faces")
     spec = {"kind": kind, "alignment": align, "flip": bool(flip)}
     if kind == "distance":
         if distance is None:
@@ -657,7 +715,8 @@ def add_mate(type, first, second, distance=None, angle=None, flip=False, alignme
         j.Distance = 0
     if kind == "angle":
         j.Angle = spec["angle"]
-    j.Proxy.setJointConnectors(j, [(c1, [f"Face{n1}", f"Face{n1}"]), (c2, [f"Face{n2}", f"Face{n2}"])])
+    s1, s2 = _sub(c1, n1), _sub(c2, n2)
+    j.Proxy.setJointConnectors(j, [(c1, [s1, s1]), (c2, [s2, s2])])
     _solve(asm)
 
     j.addProperty("App::PropertyBool", "Swapped", "MCP", "FreeCAD put the second side first")
@@ -702,7 +761,7 @@ def add_mate(type, first, second, distance=None, angle=None, flip=False, alignme
                       f"{measured}), so it was undone. Check the faces with get_component_faces.", "mate_conflict")
     doc.recompute()
     return {"mate": j.Label, "type": kind, "freecad_joint": joint_type, "components": [c1.Label, c2.Label],
-            "faces": [n1, n2], "measured": measured, "moved": moving.Label,
+            "faces": [_ref_name(n1), _ref_name(n2)], "measured": measured, "moved": moving.Label,
             "placement": [_summary(asm, c) for c in (c1, c2)]}
 
 

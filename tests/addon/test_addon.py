@@ -1123,8 +1123,65 @@ re = ok("list_components", document=o["document"])
 check("a saved assembly opens with its components and mates", [c["name"] for c in re["components"]] == ["Plate-1", "Block-1", "Block-2"]
       and re["components"][1]["free"] == ["slide along Y"] and o["kind"] == "assembly", re)
 ok("close_document", document=o["document"])
+
+# --- mates to a component's origin planes and axes (a swept spring has no usable faces) -------------------------------------
+sd = ok("new_document", name="Spring")["document"]
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "circle", "x": 0, "y": 0, "radius": 4}])
+ok("helix", pitch=6, revolutions=4)
+ok("sweep", path="Helix 4 Turns 6mm Pitch", circle_diameter=2)
+spring = os.path.join(folder, "Spring.FCStd")
+ok("save_document", path=spring)
+ok("close_document", document=sd)
+spath = os.path.join(folder, "Spring Assembly.FCStd")
+ok("create_new_assembly", name="Spring Assembly", path=spath)
+ok("insert_component", path=plate)
+ok("insert_component", path=spring, x=50, y=-10, z=30, rotate_x=15)
+ok("insert_component", path=block, x=-30, y=5, z=3, rotate_z=10)
+sf = ok("get_component_faces", component="Spring-1")
+check("a swept spring has no faces to mate by", not any(f["type"] in ("plane", "cylinder") and f["area"] > 10 for f in sf["faces"]), sf)
+pf = ok("get_component_faces", component="Plate-1")["faces"]
+hole = next(f for f in pf if f["type"] == "cylinder")
+top = next(f for f in pf if f["type"] == "plane" and f["normal"] == [0, 0, 1])
+m = ok("add_mate", type="concentric", first={"component": "Plate-1", "face": hole["face"]}, second={"component": "Spring-1", "axis": "z"},
+       lock_rotation=True)
+check("concentric: a spring's Z axis on the bore", m["faces"] == [hole["face"], "Z axis"] and m["placement"][1]["free"] == ["slide along Z"], m)
+m = ok("add_mate", type="distance", first={"component": "Plate-1", "face": top["face"]}, second={"component": "Spring-1", "plane": "XY"},
+       distance=2.1)
+check("distance from a face to a spring's XY plane: fully defined", m["placement"][1]["definition"] == "fully_defined"
+      and m["measured"]["distance"] == 2.1 and m["placement"][1]["pose"]["origin"] == [20, 20, 12.1], m)
+ok("add_mate", type="distance", first={"component": "Plate-1", "plane": "XY"}, second={"component": "Block-1", "plane": "XY"}, distance=10,
+   alignment="aligned")
+ok("add_mate", type="coincident", first={"component": "Plate-1", "plane": "XZ"}, second={"component": "Block-1", "plane": "XZ"}, alignment="aligned")
+m = ok("add_mate", type="coincident", first={"component": "Plate-1", "plane": "YZ"}, second={"component": "Block-1", "plane": "YZ"}, alignment="aligned")
+check("three origin planes place a block exactly", m["placement"][1]["definition"] == "fully_defined"
+      and m["placement"][1]["pose"]["origin"] == [0, 0, 10] and m["placement"][1]["pose"]["rotation"] == [0, 0, 0], m)
+for label, kw, words in (
+        ("an axis for a coincident mate", dict(type="coincident", first={"component": "Plate-1", "face": top["face"]},
+                                               second={"component": "Spring-1", "axis": "Z"}), "flat faces or origin planes"),
+        ("an unknown plane", dict(type="coincident", first={"component": "Plate-1", "face": top["face"]},
+                                  second={"component": "Spring-1", "plane": "XX"}), "XY, XZ or YZ"),
+        ("a face and a plane together", dict(type="coincident", first={"component": "Plate-1", "face": top["face"], "plane": "XY"},
+                                             second={"component": "Spring-1", "plane": "XY"}), "give one of")):
+    r = call("add_mate", **kw)
+    check(f"add_mate refuses {label}", not r["ok"] and words in r["error"]["message"], r)
+ck = ok("check_assembly")
+check("check_assembly: origin-plane mates hold, every part placed", ck["fully_defined"] == 3 and ck["mates_not_holding"] == 0
+      and ck["interference_count"] == 0 and ck["mates"][0]["faces"] == [hole["face"], "Z axis"]
+      and ck["mates"][1]["faces"] == [top["face"], "XY plane"], ck)
+ok("save_document")
+ok("close_document")
 for d in ok("list_documents"):
-    if d["label"] in ("Plate", "Pin", "Block"):
+    if d["label"] in ("Plate", "Spring", "Block"):
+        r = call("close_document", document=d["document"])
+        assert r["ok"] or r["error"]["code"] == "no_document", r
+o = ok("open_document", path=spath)
+ck = ok("check_assembly", document=o["document"])
+check("origin-plane mates survive saving", ck["fully_defined"] == 3 and ck["mates_not_holding"] == 0
+      and ck["mates"][4]["faces"] == ["YZ plane", "YZ plane"], ck)
+ok("close_document", document=o["document"])
+for d in ok("list_documents"):
+    if d["label"] in ("Plate", "Pin", "Block", "Spring"):
         r = call("close_document", document=d["document"])   # one may have closed with another
         assert r["ok"] or r["error"]["code"] == "no_document", r
 for f in os.listdir(folder):
