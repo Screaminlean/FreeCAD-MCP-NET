@@ -1431,6 +1431,7 @@ th = ok("thread", face=[4, 0, 25], size="M8", length=20)
 est = groove_volume(1.25, 4, 4 - 5 / 8 * H8, 1.25 / 4, 20)
 check("external M8 thread, 20 long: right size, pitch and volume", th["kind"] == "external" and th["size"] == "M8x1.25"
       and th["pitch"] == 1.25 and th["length"] == 20 and th["hand"] == "right" and 0.95 * est < -th["volume_change"] < 1.1 * est, (est, th))
+check("...its profile sketch is fully defined", th["sketch_definition"] == "fully_defined" and not th.get("notes"), th)
 geo = ok("get_geometry", include_faces=False, include_edges=False)["bounding_box"]
 check("...it keeps the shaft's size", abs(geo["max"][2] - 30) < 1e-6 and abs(geo["min"][2]) < 1e-6)
 summary = ok("get_model_summary")
@@ -1463,7 +1464,7 @@ r = call("thread", face=[13.4, 10, 14], size="M10")
 check("thread refuses a size that does not suit the hole", not r["ok"] and "tap drill" in r["error"]["message"], r)
 th = ok("thread", face=[13.4, 10, 14], size="M8", length=10)
 est = groove_volume(1.25, 3.4, 4, 1.25 / 8, 10)
-check("internal M8 thread in a tapped hole, 10 deep", th["kind"] == "internal" and th["length"] == 10 and 0.9 * est < -th["volume_change"] < 1.4 * est, (est, th))
+check("internal M8 thread in a tapped hole, 10 deep", th["sketch_definition"] == "fully_defined" and th["kind"] == "internal" and th["length"] == 10 and 0.9 * est < -th["volume_change"] < 1.4 * est, (est, th))
 geo = ok("get_geometry")
 grooved = [f for f in geo["faces"] if f["type"] not in ("Plane", "Cylinder")]
 check("...from the top of the hole down", grooved and all(f["point"][2] > 3 for f in grooved), grooved)

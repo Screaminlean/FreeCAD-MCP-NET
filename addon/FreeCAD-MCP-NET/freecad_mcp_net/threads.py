@@ -146,8 +146,10 @@ def thread(face, size, length=None, left_handed=False, name=None, document=None)
     pts = [App.Vector(r0, -w0 / 2, 0), App.Vector(r1, -w1 / 2, 0), App.Vector(r1, w1 / 2, 0), App.Vector(r0, w0 / 2, 0)]
     for i in range(4):
         prof.addGeometry(Part.LineSegment(pts[i], pts[(i + 1) % 4]))
-    for i in range(4):
+    for i in range(4):   # closed, and each corner dimensioned from the sketch origin: fully defined
         prof.addConstraint(Sketcher.Constraint("Coincident", i, 2, (i + 1) % 4, 1))
+        prof.addConstraint(Sketcher.Constraint("DistanceX", -1, 1, i, 1, pts[i].x))
+        prof.addConstraint(Sketcher.Constraint("DistanceY", -1, 1, i, 1, pts[i].y))
     feat = b.newObject("PartDesign::SubtractiveHelix", "Thread")
     feat.Profile = prof
     feat.ReferenceAxis = (prof, ["V_Axis"])
