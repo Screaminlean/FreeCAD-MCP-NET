@@ -163,6 +163,17 @@ def run(method, params):
     return units.reply(result)
 
 
+def _carry_colours(doc, names):
+    """New features take their body's colour (appearance.carry_body_colours), inside the change's transaction so undo
+    takes both back. Colour is only looks: a failure here must not fail the change."""
+    from . import appearance
+
+    try:
+        appearance.carry_body_colours(doc, names)
+    except Exception as e:   # noqa: BLE001
+        App.Console.PrintWarning(f"FreeCAD-MCP-NET: could not carry a body's colour to its new features: {e}\n")
+
+
 def _run(method, entry, params):
     fn, modifies = entry
     try:
@@ -177,6 +188,7 @@ def _run(method, entry, params):
     if doc is None:
         return fn(**params)   # no document to protect: the operation reports that itself
     before = _errors(doc)
+    names = {o.Name for o in doc.Objects}
     step = last_step(doc) + 1
     doc.openTransaction(f"{method}{TAG}{step}")
     try:
@@ -186,6 +198,7 @@ def _run(method, entry, params):
         if new:
             what = "; ".join(f"{doc.getObject(k).Label}: {v}" for k, v in new.items())
             raise OpError(f"The change put features into error ({what}), so it was undone.", "feature_error")
+        _carry_colours(doc, names)
     except BaseException:
         doc.abortTransaction()
         try:

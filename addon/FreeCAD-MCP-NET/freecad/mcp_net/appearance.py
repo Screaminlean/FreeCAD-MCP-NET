@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: MPL-2.0
 """Appearance: the colour and transparency a body, or an assembly component, is drawn in.
 
-A body's colour is its view object's ShapeAppearance, which its features show too; it is saved in the part's file, so
-every assembly that uses the part shows it. A component (an App::Link) shows its part's colour until it is given its own:
+A body's colour is its view object's ShapeAppearance; it is saved in the part's file, so every assembly that uses the
+part shows it. FreeCAD draws a body as its tip feature, and copies the body's colour only to the features it has when the
+colour is set: a feature added later starts in the default grey. So the colour is set on the body and its features, every
+change that adds features gives them the body's colour (carry_body_colours, which registry runs after each change), and
+reports read the colour of what is drawn (drawn). A component (an App::Link) shows its part's colour until it is given its own:
 then OverrideMaterial is on and the link's ShapeAppearance is drawn instead, in that assembly only. A subassembly's parts
 are links of their own, each given the colour.
 
@@ -81,22 +84,61 @@ def describe(view):
     return {"color": hex_of(m.DiffuseColor), "transparency": round(m.Transparency * 100, 1)}
 
 
+def drawn(obj):
+    """What FreeCAD draws for obj: a PartDesign body is drawn as its tip feature; anything else as itself."""
+    if getattr(obj, "TypeId", "") == "PartDesign::Body":
+        tip = getattr(obj, "Tip", None)
+        if tip is not None and getattr(tip, "ViewObject", None) is not None:
+            return tip
+    return obj
+
+
 def body_color(b):
-    """A body's colour as describe() gives it, or None without the GUI."""
-    return describe(getattr(b, "ViewObject", None)) if documents.gui_up() else None
+    """The colour a body is drawn in (its tip's), as describe() gives it, or None without the GUI."""
+    return describe(getattr(drawn(b), "ViewObject", None)) if documents.gui_up() else None
+
+
+def _solid_features(b):
+    """A body's features that are drawn with a colour: not its sketches, datum planes or origin."""
+    return [o for o in b.Group if o.isDerivedFrom("Part::Feature") and not o.isDerivedFrom("Part::Part2DObject")
+            and not o.isDerivedFrom("Part::Datum") and hasattr(getattr(o, "ViewObject", None), "ShapeAppearance")]
+
+
+def _same(a, b):
+    return a is not None and b is not None and tuple(a.DiffuseColor[:3]) == tuple(b.DiffuseColor[:3]) \
+        and a.Transparency == b.Transparency
+
+
+def carry_body_colours(doc, before):
+    """Gives each feature added since ``before`` (the document's object names before a change) its body's colour, so a
+    coloured part stays coloured as it is built on. A body never coloured is the same grey as a new feature: nothing
+    changes. Needs the GUI; does nothing without it."""
+    if not documents.gui_up():
+        return
+    for b in model.bodies(doc):
+        colour = _first(getattr(getattr(b, "ViewObject", None), "ShapeAppearance", None))
+        if colour is None:
+            continue
+        for o in _solid_features(b):
+            if o.Name not in before and not _same(_first(o.ViewObject.ShapeAppearance), colour):
+                o.ViewObject.ShapeAppearance = [_material(colour, colour.DiffuseColor[:3], None)]
 
 
 def _paint_body(b, rgb, transparency):
     view = b.ViewObject
     view.ShapeAppearance = [_material(_first(view.ShapeAppearance), rgb, transparency)]
-    return {"body": b.Label, **describe(view)}
+    # FreeCAD copies a body's colour to its features, but set them too: a part coloured before this release may have
+    # features of another colour.
+    for o in _solid_features(b):
+        o.ViewObject.ShapeAppearance = [_material(_first(o.ViewObject.ShapeAppearance), rgb, transparency)]
+    return {"body": b.Label, **body_color(b)}
 
 
 def _paint_link(link, rgb, transparency):
     view = link.ViewObject
     current = _first(view.ShapeAppearance) if view.OverrideMaterial else None
     if current is None:
-        target = link.getLinkedObject(True)
+        target = drawn(link.getLinkedObject(True))
         current = _first(getattr(getattr(target, "ViewObject", None), "ShapeAppearance", None))
     view.ShapeAppearance = [_material(current, rgb, transparency)]
     view.OverrideMaterial = True
