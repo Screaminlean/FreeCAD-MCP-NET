@@ -25,3 +25,46 @@ if not os.path.abspath(server.__file__).startswith(os.path.abspath(os.environ["F
 
 FreeCAD.newDocument("SANDBOX_MARKER")
 FreeCAD.Console.PrintMessage(server.start(int(os.environ["FC_PORT"]), os.environ.get("FC_TOKEN", "")) + "\n")
+
+# Test-only operations, registered here and never shipped: they set what get_selection reads, as a user's clicks would.
+from freecad.mcp_net import documents as _documents, model as _model  # noqa: E402
+from freecad.mcp_net.registry import op as _op  # noqa: E402
+
+
+@_op("sandbox_select")
+def _sandbox_select(items=None, top=None, document=None):
+    """Replaces the selection with ``items``: {"object": label, "sub": "Face3"} or {"object": label, "face_at" or
+    "edge_at": [x, y, z]} (the element at that point, picked there). ``top`` selects through a parent such as a body or
+    an assembly: the object's subname path is then "<object>.<element>"."""
+    import FreeCADGui as Gui
+
+    doc = _documents.find(document)
+    Gui.Selection.clearSelection()
+    for it in items or []:
+        obj = _model.feature(doc, it["object"])
+        sub, at = it.get("sub", ""), None
+        for key, find in (("face_at", _model.face_at), ("edge_at", _model.edge_at)):
+            if key in it:
+                at = _model.point(it[key])
+                sub = find(obj.Shape, at)[0]
+        root = _model.feature(doc, top) if top else obj
+        path = f"{obj.Name}.{sub}" if top else sub
+        if at is None:
+            Gui.Selection.addSelection(doc.Name, root.Name, path)
+        else:
+            Gui.Selection.addSelection(doc.Name, root.Name, path, at.x, at.y, at.z)
+    return {"selected": len(Gui.Selection.getSelectionEx(doc.Name, 0))}
+
+
+@_op("sandbox_edit")
+def _sandbox_edit(sketch=None, document=None):
+    """Opens ``sketch`` for editing, as double-clicking it would, or closes the one open (no sketch)."""
+    import FreeCADGui as Gui
+
+    doc = _documents.find(document)
+    gui_doc = Gui.getDocument(doc.Name)
+    if sketch:
+        gui_doc.setEdit(_model.feature(doc, sketch).Name)
+    else:
+        gui_doc.resetEdit()
+    return {"editing": sketch}
