@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Dimensions: list the sizes that drive the part, change them, and look into or trim an existing sketch.
 
 A dimension is named ``<name>@<owner>``. In a sketch the name is the constraint's own name if it has one (set in

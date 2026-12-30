@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """End-to-end test of the FreeCAD-MCP-NET add-on against the sandbox FreeCAD from start_sandbox.py (port 9891).
 
 Usage: python test_addon.py      (any Python 3.10+; uses only the standard library)

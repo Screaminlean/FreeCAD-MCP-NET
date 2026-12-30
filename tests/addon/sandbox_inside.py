@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Runs INSIDE a throwaway FreeCAD started by start_sandbox.py: puts the add-on on the path and starts its server on
 the sandbox port, with a private user-data folder. Reads FC_PORT, FC_ADDON_DIR and FC_SANDBOX_DIR."""
 import os

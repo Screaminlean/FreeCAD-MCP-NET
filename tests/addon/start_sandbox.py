@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Starts a throwaway FreeCAD with the FreeCAD-MCP-NET add-on listening on port 9891 (never the default 9890), a token
 and a private user-data folder, so your own FreeCAD session and profile are not touched.
 

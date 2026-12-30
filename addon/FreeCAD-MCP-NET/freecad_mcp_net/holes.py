@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Standard holes: drilled, clearance, counterbored, countersunk and tapped, sized from FreeCAD's thread tables.
 
 The holes are placed at points on one flat face of the part. The add-on makes the placement sketch itself, on that face,

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Assemblies: saved parts placed in FreeCAD's own Assembly workbench and held by its joints (SolidWorks' mates).
 
 A component is an App::Link to the Body of a saved part document, named after the part ("Plate-1", "Plate-2"). Mates are

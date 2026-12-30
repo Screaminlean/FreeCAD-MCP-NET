@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Runs work on FreeCAD's GUI thread.
 
 FreeCAD's documents and views may only be touched from the GUI thread, while requests arrive on the HTTP server's

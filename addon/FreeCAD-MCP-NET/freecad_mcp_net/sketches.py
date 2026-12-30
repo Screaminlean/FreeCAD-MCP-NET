@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Sketches: make them on a plane or a flat face, draw dimensioned shapes in them, and check how well defined they are.
 
 ``draw_shapes`` with ``constrain`` (the default) leaves what it draws fully defined: each new point is dimensioned from

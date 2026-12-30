@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Changing features that exist: read their settings, change an extrude's end condition, a fillet's or chamfer's edges
 and size, and suppress or unsuppress features.
 

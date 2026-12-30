@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Modelled threads on cylindrical faces: on a shaft (external) or in a hole (internal).
 
 FreeCAD's PartDesign has no thread feature for shafts, so a thread is a PartDesign SubtractiveHelix: a groove of the

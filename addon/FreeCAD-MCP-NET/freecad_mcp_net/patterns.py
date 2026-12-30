@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Linear and circular patterns and mirrors of features (PartDesign LinearPattern, PolarPattern and Mirrored).
 
 The features to copy are named as list_features gives them, and must be ones that add or remove material (pads,

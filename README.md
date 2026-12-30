@@ -64,7 +64,7 @@ In FreeCAD's Python console, `App.getUserAppDataDir()` shows the folder that hol
 Then:
 
 1. Restart FreeCAD and switch to the **MCP (.NET)** workbench: pick it from the workbench drop-down in the toolbar, or from **View > Workbench**. It adds an **MCP** menu; it has no toolbar buttons of its own.
-2. Choose **MCP > Start MCP server**. The report view shows `FreeCAD-MCP-NET <version> listening on 127.0.0.1:9890 (token required).`
+2. Choose **MCP > Start MCP server**. The report view shows `FreeCAD-MCP-NET <version> listening on 127.0.0.1:9890 (token required).` Every start also shows a warning there: a connected agent can change, save and export documents and read and write files with your permissions, so connect only agents you trust and keep their tool approval prompts on.
    Tick **MCP > Start server with FreeCAD** to have it start every time.
 
 ### 2. The server in your MCP client

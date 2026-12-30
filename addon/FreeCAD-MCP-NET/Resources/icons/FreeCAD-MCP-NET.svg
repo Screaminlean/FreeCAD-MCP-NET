@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2f6fb3"/>
+      <stop offset="1" stop-color="#173f73"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="11" fill="url(#tile)"/>
+  <!-- the cube -->
+  <path d="M16 24 L32 16 L48 24 L32 32 Z" fill="#ffffff"/>
+  <path d="M16 24 L32 32 L32 50 L16 42 Z" fill="#dbe6f2"/>
+  <path d="M32 32 L48 24 L48 42 L32 50 Z" fill="#b9cde3"/>
+  <ellipse cx="32" cy="24" rx="5.2" ry="2.8" fill="#173f73"/>
+  <!-- a dimension line over the top edge -->
+  <path d="M16 19 L32 11" stroke="#ffffff" stroke-width="1.4" fill="none"/>
+  <path d="M15 21.5 L15 16.5 M33 13.5 L33 8.5" stroke="#ffffff" stroke-width="1.4" fill="none"/>
+  <!-- two linked nodes: the connection to an agent -->
+  <path d="M44 46 L52 38" stroke="#f39a1e" stroke-width="2.4"/>
+  <circle cx="44" cy="46" r="4.2" fill="#f39a1e" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="52" cy="38" r="4.2" fill="#f39a1e" stroke="#ffffff" stroke-width="1.2"/>
+  <!-- axes -->
+  <path d="M9 55 L9 47" stroke="#4fc36b" stroke-width="1.6"/>
+  <path d="M9 55 L16 55" stroke="#e5534b" stroke-width="1.6"/>
+  <path d="M9 55 L4.5 59" stroke="#4aa3ff" stroke-width="1.6"/>
+</svg>

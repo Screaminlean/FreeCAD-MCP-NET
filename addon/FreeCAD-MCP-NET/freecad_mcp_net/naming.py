@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Names for the sketches and features the add-on makes, as they show in FreeCAD's tree (their Label).
 
 A name that is asked for is checked before anything is built. With none, a feature gets a name built from its values,

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """The operations the add-on offers, and how one is run.
 
 Every operation is a plain function registered with ``@op``. It is called on FreeCAD's GUI thread with the request's

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Sweeps and lofts (PartDesign AdditivePipe and SubtractivePipe, AdditiveLoft and SubtractiveLoft).
 
 A sweep moves a closed profile sketch along a path: a sketch (lines and arcs end to end, open or closed), or a 3D sketch

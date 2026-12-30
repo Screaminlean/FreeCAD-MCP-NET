@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """3D sketches and helixes: paths that do not lie in one plane, for sweeps along bent paths, springs and coils.
 
 FreeCAD's sketcher draws in a plane only, so a 3D sketch is made of FreeCAD's own wires and curves at the document's
