@@ -18,6 +18,7 @@ EXPECTED = {
             "create_checkpoint", "list_checkpoints", "rollback_to_checkpoint", "delete_checkpoint",
             "sweep", "loft", "create_3d_sketch", "draw_3d_shapes", "helix", "set_units", "get_document_info", "edit_sketch", "list_dimensions", "set_dimensions", "read_dxf", "dxf_to_sketch", "export_dxf",
             "create_new_assembly", "insert_component", "move_component", "list_components", "get_component_faces", "add_mate", "edit_mate", "remove_from_assembly", "check_assembly",
+            "sheet_metal_base_flange", "sheet_metal_edge_flange", "sheet_metal_hem", "sheet_metal_tab", "sheet_metal_sketched_bend", "sheet_metal_flat_pattern", "sheet_metal_settings", "export_flat_pattern",
 }
 
 proc = subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,

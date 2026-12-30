@@ -1,6 +1,6 @@
 ---
 name: freecad-modeling
-description: Model parts and assemblies in a running FreeCAD through the freecad MCP tools (FreeCAD-MCP-NET). Use when the user asks to create, sketch, extrude, cut, revolve, sweep, loft, fillet or chamfer a part in FreeCAD (a bracket, plate, pipe, bent tube, handle, spring, coil, nozzle or transition between shapes), to add holes, patterns or materials, to put parts together in a FreeCAD assembly (insert components, mate them, check for interference), to rebuild a part from a PDF or DXF drawing, to export STEP, STL or DXF, or to inspect an open FreeCAD model.
+description: Model parts and assemblies in a running FreeCAD through the freecad MCP tools (FreeCAD-MCP-NET). Use when the user asks to create, sketch, extrude, cut, revolve, sweep, loft, fillet or chamfer a part in FreeCAD (a bracket, plate, pipe, bent tube, handle, spring, coil, nozzle or transition between shapes), to add holes, patterns or materials, to make a sheet metal part (a bent or folded bracket, enclosure, cover or channel, a flat pattern or blank to laser cut), to put parts together in a FreeCAD assembly (insert components, mate them, check for interference), to rebuild a part from a PDF or DXF drawing, to export STEP, STL or DXF, or to inspect an open FreeCAD model.
 ---
 
 # Modeling parts in FreeCAD
@@ -55,6 +55,21 @@ coordinates, each shape starting where the last ended (`fillet_radius` on a poly
 `sweep(path = the 3D sketch, circle_diameter = ...)`. For a spring: a circle of the coil's diameter in a sketch (XY for an
 upright spring), `helix` with two of pitch, revolutions and height, then `sweep(path = the helix, circle_diameter = the
 wire)`. Check volume_change: pi*d²/4 times the path_length.
+
+## Sheet metal
+A part bent or folded from sheet (a bracket, enclosure, cover, channel, a flat pattern or blank to cut) is built with the
+`sheet_metal_*` tools, never as an extrude plus shell. They need the SheetMetal workbench; if a tool says it is missing,
+tell the user to install it from FreeCAD's Addon Manager. Before starting, ask for the material, thickness, inside bend
+radius and K-factor if they were not given (the K-factor depends on the material and the fabricator's tooling; 0.5 is
+assumed otherwise, and the reply says so). Then:
+1. `create_sketch` and `draw_shapes`: a closed profile for a flat blank, or an open chain of lines for a bent section.
+2. `sheet_metal_base_flange` with `thickness` and `bend_radius` (and `depth` for an open profile).
+3. `sheet_metal_edge_flange` on straight edges of the sheet (points from `get_geometry`), `sheet_metal_hem` to fold an
+   edge back, `sheet_metal_tab` for a flat piece from a sketch on a face of the sheet, `sheet_metal_sketched_bend` to bend
+   along lines sketched on a face (give `fixed_face`, a point on the side that stays put).
+4. Holes and cut-outs: `cut_extrude` through all from a sketch on a face of the sheet.
+5. `sheet_metal_flat_pattern` to check the bend count and flat size, `export_flat_pattern` for the DXF to cut.
+`sheet_metal_settings` changes the thickness, radius or K-factor later; every bend using the part's radius follows.
 
 ## Assemblies
 Save each part first (`save_document` with a path), then `create_new_assembly` with a path: FreeCAD links parts only into

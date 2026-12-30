@@ -199,7 +199,7 @@ ok("create_sketch", plane="XY")
 ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 10, "y2": 10}])
 p = ok("pad", depth=20, both_directions=True)
 check("both-ways pad default name", p["feature"] == "Pad 20mm Mid-Plane", p)
-bb = ok("get_model_summary")["bodies"][0]["bounding_box"]
+bb = ok("get_geometry", include_faces=False, include_edges=False)["bounding_box"]
 check("both-ways pad runs 10 mm each side of the sketch", bb["min"][2] == -10 and bb["max"][2] == 10 and abs(p["volume_after"] - 2000) < 1e-6, bb)
 ok("create_sketch", plane="XZ")   # cuts across the pad, centred on y = 0
 ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 2, "y1": -2, "x2": 8, "y2": 2}])
@@ -217,7 +217,7 @@ ok("pad", depth=10)
 e = ok("edit_extrude", feature="Pad 10mm", depth=25)
 check("edit_extrude depth: volume and default name follow", e["feature"] == "Pad 25mm" and abs(e["volume_after"] - 15000) < 1e-6, e)
 e = ok("edit_extrude", feature="Pad 25mm", end_condition="mid_plane")
-bb = ok("get_model_summary")["bodies"][0]["bounding_box"]
+bb = ok("get_geometry", include_faces=False, include_edges=False)["bounding_box"]
 check("edit_extrude mid_plane runs half each way", e["feature"] == "Pad 25mm Mid-Plane" and bb["min"][2] == -12.5 and bb["max"][2] == 12.5, (e, bb))
 e = ok("edit_extrude", feature="Pad 25mm Mid-Plane", end_condition="blind", depth=10)
 check("edit_extrude back to blind", e["feature"] == "Pad 10mm" and e["before"]["end_condition"] == "mid_plane" and e["after"]["end_condition"] == "blind", e)
@@ -1281,6 +1281,110 @@ for d in sorted(ok("list_documents"), key=lambda d: d["kind"] != "assembly"):   
 for f in os.listdir(folder):
     os.remove(os.path.join(folder, f))
 os.rmdir(folder)
+
+# --- sheet metal (needs the SheetMetal workbench) -----------------------------------------------------------------------
+BA = lambda r, k, t=2: math.pi / 2 * (r + k * t)   # bend allowance of a 90° bend
+smdir = tempfile.mkdtemp(prefix="fcmcpnet_sheet_")
+sd = ok("new_document", name="Sheet Test")["document"]
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 100, "y2": 50}])
+bf = ok("sheet_metal_base_flange", thickness=2, bend_radius=2)
+check("base flange from a closed profile: a flat plate, K-factor assumed and said so", bf["profile"] == "closed"
+      and abs(bf["volume_after"] - 100 * 50 * 2) < 1e-3 and bf["bends"] == 0 and sorted(bf["flat_size"]) == [50, 100]
+      and bf["k_factor"] == 0.5 and any("assumed" in n for n in bf.get("notes", [])), bf)
+r = call("sheet_metal_base_flange", thickness=2, bend_radius=2)
+check("a second base flange is refused", not r["ok"], r)
+ef = ok("sheet_metal_edge_flange", edges=[[50, 50, 2]], length=20)
+want = 50 - 4 + BA(2, 0.5) + 20 - 4
+check("edge flange, outer virtual sharp, material inside: one bend, flat size by hand", ef["bends"] == 1
+      and abs(max(ef["flat_size"]) - 100) < 1e-3 and abs(min(ef["flat_size"]) - want) < 1e-3, (want, ef))
+st = ok("sheet_metal_settings", k_factor=0.3)
+check("sheet_metal_settings: the K-factor changes the flat size", abs(min(st["after"]["flat_size"]) - (46 + BA(2, 0.3) + 16)) < 1e-3
+      and abs(min(st["before"]["flat_size"]) - want) < 1e-3, st)
+st = ok("sheet_metal_settings", bend_radius=3)
+check("sheet_metal_settings: the flange follows the part's bend radius", abs(min(st["after"]["flat_size"]) - (45 + BA(3, 0.3) + 15)) < 1e-3, st)
+geo = ok("get_geometry")
+top_edge = max((e for e in geo["edges"] if e["type"] == "Line" and abs(e["length"] - 100) < 1e-6), key=lambda e: e["point"][2])
+hm = ok("sheet_metal_hem", edges=[top_edge["point"]], type="closed", length=8)
+check("closed hem on the flange's top edge: another bend, and it unfolds", hm["bends"] == 2 and hm["volume_change"] > 0
+      and hm["type"] == "closed" and hm["flat_pattern_complete"] and hm["flat_bend_lines"] == 2, hm)
+for label, kw, words in (("an open hem with no gap", dict(edges=[top_edge["point"]], type="open", length=5), "needs gap"),
+                         ("a teardrop hem at 90 degrees", dict(edges=[top_edge["point"]], type="teardrop", angle=90), "180"),
+                         ("a teardrop hem with no radius", dict(edges=[top_edge["point"]], type="teardrop", angle=270), "needs radius"),
+                         ("a closed hem with a radius", dict(edges=[top_edge["point"]], type="closed", length=5, radius=1), "no radius"),
+                         ("an unknown hem type", dict(edges=[top_edge["point"]], type="crimped", length=5), "closed, open, teardrop or rolled")):
+    r = call("sheet_metal_hem", **kw)
+    check(f"sheet_metal_hem refuses {label}", not r["ok"] and words in r["error"]["message"], r)
+sk = ok("create_sketch_on_face", point=[50, 25, 2])
+a, b = sketch_xy(sk["orientation"], [90, 10, 2]), sketch_xy(sk["orientation"], [120, 40, 2])
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": a[0], "y1": a[1], "x2": b[0], "y2": b[1]}])
+tb = ok("sheet_metal_tab")
+check("tab: a piece of sheet in the plate's plane", abs(tb["volume_change"] - 20 * 30 * 2) < 1e-3
+      and ok("get_geometry", include_faces=False, include_edges=False)["bounding_box"]["max"][0] == 120, tb)
+st = ok("sheet_metal_settings", thickness=3)
+check("sheet_metal_settings: the tab follows the thickness", st["after"]["thickness"] == 3 and "Tab 2mm" in st["features_updated"]
+      and abs(ok("get_geometry", include_faces=False, include_edges=False)["bounding_box"]["min"][2]) < 1e-6, st)
+fp = ok("sheet_metal_flat_pattern", flatten=True)
+check("sheet_metal_flat_pattern flattens", fp["state"] == "flat" and fp["bends"] == 2 and fp["thickness"] == 3, fp)
+check("...and folds it back", ok("sheet_metal_flat_pattern", flatten=False)["state"] == "folded")
+check("sheet metal sizes in inches", abs(ok("sheet_metal_flat_pattern", unit="inch")["thickness"] - 3 / 25.4) < 1e-9)
+dxf_path = os.path.join(smdir, "flat.dxf")
+ex = ok("export_flat_pattern", filepath=dxf_path)
+text = open(dxf_path, encoding="ascii").read()
+check("export_flat_pattern: outline and bend lines on their layers", os.path.isfile(dxf_path) and ex["layers"].get("BEND", 0) >= 2
+      and ex["layers"]["OUTLINE"] > 4 and "\nBEND\n" in text and "\nOUTLINE\n" in text, ex)
+check("the DXF is the flat size", sorted(ex["size_mm"]) == sorted(round(v, 6) for v in ex["flat_size"]), ex)
+r = call("export_flat_pattern", filepath=dxf_path)
+check("export_flat_pattern will not overwrite", not r["ok"] and r["error"]["code"] == "file_exists", r)
+ex = ok("export_flat_pattern", filepath=dxf_path, bend_lines=False, overwrite=True)
+check("export_flat_pattern without bend lines", "BEND" not in ex["layers"], ex)
+r = call("export_flat_pattern", filepath=os.path.join(smdir, "flat.dwg"))
+check("export_flat_pattern refuses DWG", not r["ok"] and "DXF" in r["error"]["message"], r)
+ok("close_document", document=sd)
+
+sd = ok("new_document", name="Open Profile")["document"]
+ok("create_sketch", plane="XY")
+ok("draw_shapes", constrain=False, shapes=[{"type": "line", "x1": 0, "y1": 30, "x2": 0, "y2": 0}, {"type": "line", "x1": 0, "y1": 0, "x2": 50, "y2": 0}])
+r = call("sheet_metal_base_flange", thickness=2, bend_radius=2, k_factor=0.5)
+check("an open profile needs depth", not r["ok"] and "depth" in r["error"]["message"], r)
+bf = ok("sheet_metal_base_flange", thickness=2, bend_radius=2, k_factor=0.5, depth=40)
+check("base flange from an open profile: one bend, 40 deep", bf["profile"] == "open" and bf["bends"] == 1
+      and abs(max(bf["flat_size"]) - (28 + 48 + BA(2, 0.5))) < 1e-3 and abs(min(bf["flat_size"]) - 40) < 1e-3, bf)
+geo = ok("get_geometry")
+free = max((e for e in geo["edges"] if e["type"] == "Line" and abs(e["length"] - 40) < 1e-6), key=lambda e: e["point"][1])
+hm = ok("sheet_metal_hem", edges=[free["point"]], type="teardrop", angle=270, radius=2)
+check("a teardrop hem: SheetMetal cannot unfold it, and says so", hm["bends"] == 2 and not hm["flat_pattern_complete"]
+      and any("incomplete" in n for n in hm.get("notes", [])), hm)
+r = call("export_flat_pattern", filepath=os.path.join(smdir, "teardrop.dxf"))
+check("export_flat_pattern refuses an incomplete flat pattern", not r["ok"] and r["error"]["code"] == "unfold_incomplete", r)
+ok("close_document", document=sd)
+
+sd = ok("new_document", name="Bend Test")["document"]
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 100, "y2": 50}])
+ok("sheet_metal_base_flange", thickness=2, bend_radius=2, k_factor=0.5)
+sk = ok("create_sketch_on_face", point=[50, 25, 2], name="Bend Line")
+a, b = sketch_xy(sk["orientation"], [30, 0, 2]), sketch_xy(sk["orientation"], [30, 50, 2])
+ok("draw_shapes", constrain=False, shapes=[{"type": "line", "x1": a[0], "y1": a[1], "x2": b[0], "y2": b[1]}])
+r = call("sheet_metal_sketched_bend", fixed_face=[50, 25, 10])
+check("sketched bend refuses a fixed_face off the face", not r["ok"] and "fixed_face" in r["error"]["message"], r)
+sb = ok("sheet_metal_sketched_bend", fixed_face=[80, 25, 2])
+bb = ok("get_geometry", include_faces=False, include_edges=False)["bounding_box"]
+check("sketched bend: the side with fixed_face stays put", sb["bends"] == 1 and bb["max"][0] == 100 and bb["max"][2] > 25, (sb, bb))
+ok("undo")
+sb = ok("sheet_metal_sketched_bend", fixed_face=[10, 25, 2], sketch="Bend Line")
+bb = ok("get_geometry", include_faces=False, include_edges=False)["bounding_box"]
+check("...or the other side", bb["min"][0] == 0 and bb["max"][0] < 40 and bb["max"][2] > 60, bb)
+ok("close_document", document=sd)
+
+sd = ok("new_document", name="Not Sheet")["document"]
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 10, "y2": 10}])
+ok("pad", depth=5)
+r = call("sheet_metal_edge_flange", edges=[[5, 10, 5]], length=10)
+check("sheet metal tools refuse a part that is not sheet metal", not r["ok"] and r["error"]["code"] == "not_sheet_metal", r)
+ok("close_document", document=sd)
+__import__("shutil").rmtree(smdir, ignore_errors=True)
 
 print(f"\n{'All checks passed' if not failures else f'{len(failures)} failed: ' + ', '.join(failures)}")
 sys.exit(1 if failures else 0)
