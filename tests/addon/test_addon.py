@@ -500,6 +500,33 @@ ok("set_material", material="Steel-Generic", document=o["document"])
 ok("undo", document=o["document"])
 s = ok("get_model_summary", document=o["document"])
 check("undo takes back set_material", s["bodies"][0]["material"] == "Aluminum-6061-T6", s)
+# --- colours ---
+ap = ok("set_appearance", color="blue", document=o["document"])
+check("set_appearance by name colours every body of a part", ap["kind"] == "part" and ap["color"] == "#1F4FBF"
+      and ap["bodies"] == [{"body": "Body", "color": "#1F4FBF", "transparency": 0}], ap)
+ap = ok("set_appearance", color="#c33", transparency=40, body="Body", document=o["document"])
+check("set_appearance by short hex, with transparency", ap["bodies"][0]["color"] == "#CC3333"
+      and ap["bodies"][0]["transparency"] == 40, ap)
+ok("set_material", material="Steel-Generic", document=o["document"])
+s = ok("get_model_summary", document=o["document"])
+check("a material keeps the colour, and the summary shows it", s["bodies"][0]["appearance"] == {"color": "#CC3333", "transparency": 40}, s)
+ok("set_appearance", color="#1F4FBF", document=o["document"])
+check("a colour change keeps the transparency", ok("get_model_summary", document=o["document"])["bodies"][0]["appearance"]
+      == {"color": "#1F4FBF", "transparency": 40})
+ok("undo", document=o["document"])
+check("undo takes back set_appearance", ok("get_model_summary", document=o["document"])["bodies"][0]["appearance"]["color"] == "#CC3333")
+for label, kw, words in (("a word that is no colour", dict(color="sky"), "is not a colour"),
+                         ("a bad hex colour", dict(color="#12345"), "is not a colour"),
+                         ("transparency over 100", dict(color="red", transparency=120), "transparency must be"),
+                         ("an unknown body", dict(color="red", body="Wing"), "No body named"),
+                         ("components in a part", dict(color="red", components=["Plate-1"]), "is a part")):
+    r = call("set_appearance", document=o["document"], **kw)
+    check(f"set_appearance refuses {label}", not r["ok"] and words in r["error"]["message"], r)
+ok("save_document", document=o["document"])
+ok("close_document", document=o["document"])
+o = ok("open_document", path=mpath)
+check("the colour is saved with the part", ok("get_model_summary", document=o["document"])["bodies"][0]["appearance"]
+      == {"color": "#CC3333", "transparency": 40})
 ok("close_document", document=o["document"])
 os.remove(mpath)
 
@@ -1258,6 +1285,17 @@ ck = ok("check_assembly")
 check("check_assembly with a subassembly: placed, mates holding, no interference, every part without material listed",
       ck["fully_defined"] == 2 and ck["mates_not_holding"] == 0 and ck["interference_count"] == 0 and ck["mass_kg"] is None
       and "Spring Assembly-1/Spring-1" in ck["without_material"] and ck["bounding_box"]["max"][2] > 20, ck)
+ap = ok("set_appearance", color="red", components=["Plate-1"])
+check("set_appearance colours a named component", ap["kind"] == "assembly" and ap["components"] == [
+      {"component": "Plate-1", "color": "#D02020", "transparency": 0}], ap)
+ap = ok("set_appearance", color="#336699")
+sub_ap = next(c for c in ap["components"] if c["component"] == "Spring Assembly-1")
+check("set_appearance with no components colours them all, a subassembly's parts too", len(ap["components"]) == 2
+      and sub_ap["parts"] == ["Plate-1", "Spring-1", "Block-1"] and sub_ap["color"] == "#336699", ap)
+for label, kw, words in (("a body in an assembly", dict(color="red", body="Body"), "is an assembly"),
+                         ("an unknown component", dict(color="red", components=["Wheel-1"]), "No component")):
+    r = call("set_appearance", **kw)
+    check(f"set_appearance refuses {label}", not r["ok"] and words in r["error"]["message"], r)
 r = call("close_document", document="Spring Assembly")
 check("a subassembly an open assembly uses cannot be closed", not r["ok"] and r["error"]["code"] == "in_use", r)
 ok("save_document")

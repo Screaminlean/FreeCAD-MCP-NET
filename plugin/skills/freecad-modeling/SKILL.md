@@ -1,6 +1,6 @@
 ---
 name: freecad-modeling
-description: Model parts and assemblies in a running FreeCAD through the freecad MCP tools (FreeCAD-MCP-NET). Use when the user asks to create, sketch, extrude, cut, revolve, sweep, loft, fillet, chamfer, shell or thread a part in FreeCAD (a bracket, plate, pipe, bent tube, handle, spring, coil, nozzle or transition between shapes), to add holes, patterns or materials, to make a sheet metal part (a bent or folded bracket, enclosure, cover or channel, a flat pattern or blank to laser cut), to put parts together in a FreeCAD assembly (insert components, mate them, check for interference), to rebuild a part from a PDF or DXF drawing, to export STEP, STL or DXF, or to inspect an open FreeCAD model.
+description: Model parts and assemblies in a running FreeCAD through the freecad MCP tools (FreeCAD-MCP-NET). Use when the user asks to create, sketch, extrude, cut, revolve, sweep, loft, fillet, chamfer, shell or thread a part in FreeCAD (a bracket, plate, pipe, bent tube, handle, spring, coil, nozzle or transition between shapes), to add holes, patterns, materials or colours, to make a sheet metal part (a bent or folded bracket, enclosure, cover or channel, a flat pattern or blank to laser cut), to put parts together in a FreeCAD assembly (insert components, mate them, check for interference), to rebuild a part from a PDF or DXF drawing, to export STEP, STL or DXF, or to inspect an open FreeCAD model.
 ---
 
 # Modeling parts in FreeCAD
@@ -30,6 +30,9 @@ their unit when it matters.
    heavy, and a fillet or chamfer after them may fail. A tapped hole alone already records its thread.
 7. Finish with `check_sketches` (all fully_defined), `get_model_summary` and one `get_view`, then `save_document`
    and, if wanted, `export_model` (STEP for CAD, STL for printing).
+8. When the look matters (a render, a video, telling parts apart), `set_appearance` with a `color` (hex or a name):
+   on a part, before saving it, so every assembly that uses it shows the colour; in an assembly, on `components`, to
+   colour them there only. A material does not change the colour.
 
 ## Names
 Give each feature a meaningful `name` ("Mounting Hole", "Vent Slot"): it shows in FreeCAD's model tree, and the feature's
