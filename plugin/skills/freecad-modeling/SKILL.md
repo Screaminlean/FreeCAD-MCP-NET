@@ -5,7 +5,7 @@ description: Model parts and assemblies in a running FreeCAD through the freecad
 
 # Modeling parts in FreeCAD
 
-Drives FreeCAD 1.0 or newer, with the FreeCAD-MCP-NET add-on's server started in it (**MCP > Start MCP server**), through the `freecad` MCP server. This guide is also served by the server itself as the `modeling_strategy` prompt, so it applies with or without the plugin.
+Drives FreeCAD 1.1 or newer, with the FreeCAD-MCP-NET add-on's server started in it (**MCP > Start MCP server**), through the `freecad` MCP server. This guide is also served by the server itself as the `modeling_strategy` prompt, so it applies with or without the plugin.
 
 Lengths are millimetres unless `set_units` (or a tool's own `unit`) says otherwise; angles are always degrees. Replies say
 their unit when it matters.

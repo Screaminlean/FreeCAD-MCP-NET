@@ -53,7 +53,7 @@ def _modules():
         import JointObject
         import UtilsAssembly
     except ImportError as e:
-        raise OpError(f"FreeCAD's Assembly workbench is not available ({e}). It comes with FreeCAD 1.0 and newer.",
+        raise OpError(f"FreeCAD's Assembly workbench is not available ({e}). The add-on needs FreeCAD 1.1 or newer.",
                       "no_assembly_workbench") from None
     if documents.gui_up():
         try:

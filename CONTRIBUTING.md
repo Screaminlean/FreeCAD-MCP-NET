@@ -5,7 +5,7 @@ Thanks for your interest in improving FreeCAD-MCP-NET.
 ## Before you start
 
 - Windows and Linux are tested; macOS builds but has not been run yet. Reports and fixes from Mac users are very welcome.
-- Install FreeCAD 1.0 or newer (the tests are run against 26.3) and the .NET 11 SDK. Python 3.10 or newer runs the tests; FreeCAD's bundled Python will do.
+- Install FreeCAD 1.1 or newer (the tests are run against 26.3) and the .NET 11 SDK. Python 3.10 or newer runs the tests; FreeCAD's bundled Python will do.
 - The add-on must run on FreeCAD's own Python and modules alone: do not add anything that needs `pip`.
 - Do not commit `bin/`, `obj/`, `.vs/`, `publish/`, `__pycache__/`, generated CAD files, or local editor settings.
 
