@@ -73,7 +73,15 @@ def solid(b):
 
 
 def sketches(doc):
-    return [o for o in doc.Objects if o.TypeId == "Sketcher::SketchObject"]
+    """The document's sketches, less those a sheet metal flat pattern (SheetMetal's Unfold) draws for itself."""
+    flat = set()
+    for o in doc.Objects:
+        for n in getattr(o, "UnfoldSketches", None) or []:
+            flat.add(n)
+        if "Unfold" in type(getattr(o, "Proxy", None)).__name__ or getattr(o, "MCPFlatPattern", False):
+            flat.update(x.Name for x in o.OutList if x.TypeId == "Sketcher::SketchObject")
+            flat.update(x.Name for x in o.InList if x.TypeId == "Sketcher::SketchObject" and x.getParentGeoFeatureGroup() is None)
+    return [o for o in doc.Objects if o.TypeId == "Sketcher::SketchObject" and o.Name not in flat]
 
 
 def users(sketch):

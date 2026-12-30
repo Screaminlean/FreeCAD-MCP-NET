@@ -68,8 +68,9 @@ expected = {"get_freecad_info", "create_new_part", "open_document", "save_docume
             "list_materials", "set_material", "create_plane",
             "create_checkpoint", "list_checkpoints", "rollback_to_checkpoint", "delete_checkpoint",
             "sweep", "loft", "create_3d_sketch", "draw_3d_shapes", "helix", "set_units", "get_document_info", "edit_sketch", "list_dimensions", "set_dimensions", "read_dxf", "dxf_to_sketch", "export_dxf",
-            "create_new_assembly", "insert_component", "move_component", "list_components", "get_component_faces", "add_mate", "edit_mate", "remove_from_assembly", "check_assembly"}
-check("all 61 tools are listed", set(names) == expected, set(names) ^ expected)
+            "create_new_assembly", "insert_component", "move_component", "list_components", "get_component_faces", "add_mate", "edit_mate", "remove_from_assembly", "check_assembly",
+            "sheet_metal_base_flange", "sheet_metal_edge_flange", "sheet_metal_hem", "sheet_metal_tab", "sheet_metal_sketched_bend", "sheet_metal_flat_pattern", "sheet_metal_settings", "export_flat_pattern"}
+check("all 69 tools are listed", set(names) == expected, set(names) ^ expected)
 check("the modelling prompt is listed", any(p["name"] == "modeling_strategy" for p in rpc("prompts/list")["prompts"]))
 
 def no_token_server(token_text):
@@ -405,6 +406,24 @@ _, docs = ok("list_open_documents")
 for d in (docs if isinstance(docs, list) else docs.get("documents", [])):
     if d.get("label") in ("MCP Plate", "MCP Pin"):
         ok("close_document", document=d["document"])
+
+# sheet metal through the server (needs the SheetMetal workbench in the sandbox FreeCAD)
+ok("create_new_part", name="MCP Sheet")
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 100, "y2": 50}])
+text, bf = ok("sheet_metal_base_flange", thickness=2, bend_radius=2)
+check("sheet_metal_base_flange sums up the sheet and says the K-factor was assumed",
+      "2 mm thick, bend radius 2 mm, K-factor 0.5, 0 bend(s), flat 100 × 50 mm" in text and "assumed" in text, text)
+text, ef = ok("sheet_metal_edge_flange", edges=[[50, 50, 2]], length=20)
+check("sheet_metal_edge_flange reports the bend and the flat size", "Flanged 1 edge(s) as Edge Flange" in text and "1 bend(s), flat 100 × 66.712 mm" in text, text)
+text, st = ok("sheet_metal_settings", k_factor=0.4, unit="in")
+check("sheet_metal_settings says before and after, in the unit", "K-factor 0.5" in text and "K-factor 0.4" in text and " in thick" in text, text)
+text, fp = ok("sheet_metal_flat_pattern")
+check("sheet_metal_flat_pattern reports without flattening", "Body is shown folded:" in text, text)
+flat_dxf = os.path.join(tmp, "flat.dxf")
+text, ex = ok("export_flat_pattern", filepath=flat_dxf)
+check("export_flat_pattern writes the DXF", os.path.isfile(flat_dxf) and f"Wrote {flat_dxf}" in text and ex["layers"]["BEND"] == 1, text)
+ok("close_document")
 
 shutil.rmtree(tmp, ignore_errors=True)
 proc.stdin.close()

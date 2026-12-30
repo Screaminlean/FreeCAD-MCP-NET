@@ -75,12 +75,14 @@ def _num(v):
     return "0" if text in ("-0", "") else text
 
 
-def _write(path, entities):
+def _write(path, entities, layers=None):
+    """Writes the entities to path, each on its layer (layers, one name per entity; default all on layer 0)."""
     lines = ["0", "SECTION", "2", "HEADER", "9", "$ACADVER", "1", "AC1009", "9", "$INSUNITS", "70", "4",
              "9", "$MEASUREMENT", "70", "1", "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES"]
-    for ent in entities:
+    for i, ent in enumerate(entities):
         kind = ent[0]
-        lines += ["0", kind, "8", "0"]
+        layer = layers[i] if layers else "0"
+        lines += ["0", kind, "8", layer]
         if kind == "LINE":
             _, a, b = ent
             lines += ["10", _num(a.x), "20", _num(a.y), "30", "0", "11", _num(b.x), "21", _num(b.y), "31", "0"]
@@ -96,8 +98,8 @@ def _write(path, entities):
                 pts = pts[:-1]
             lines += ["66", "1", "70", "1" if closed else "0"]
             for p in pts:
-                lines += ["0", "VERTEX", "8", "0", "10", _num(p.x), "20", _num(p.y), "30", "0"]
-            lines += ["0", "SEQEND", "8", "0"]
+                lines += ["0", "VERTEX", "8", layer, "10", _num(p.x), "20", _num(p.y), "30", "0"]
+            lines += ["0", "SEQEND", "8", layer]
     lines += ["0", "ENDSEC", "0", "EOF"]
     folder = os.path.dirname(path)
     fd, tmp = tempfile.mkstemp(suffix=".dxf", prefix=".fcmcpnet-", dir=folder)

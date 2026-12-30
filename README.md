@@ -39,6 +39,7 @@ It has two halves:
 - Nothing else to run a release: the server is self-contained and needs no .NET install. To build it yourself, the .NET SDK 11 (`net11.0`)
 - NuGet dependencies: `ModelContextProtocol` 2.4.1, `Microsoft.Extensions.Hosting` 11.0.0, `PdfPig` 0.1.16 and `PDFtoImage` 5.4.0
 - The add-on uses only FreeCAD's own Python and modules: nothing to install with pip
+- For sheet metal only: the [SheetMetal workbench](https://github.com/shaise/FreeCAD_SheetMetal), installed from FreeCAD's Addon Manager (tested with 0.8.32). The other tools work without it
 
 ## Install
 
@@ -146,9 +147,9 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 ### Assemblies and sheet metal
 
 - [x] Assemblies, in FreeCAD's own Assembly workbench: insert saved parts and saved assemblies (rigid subassemblies), move and fix them, list their faces and edges, mate them by faces, edges (straight or circular) or a component's origin planes and axes (coincident, concentric, tangent, distance, parallel, perpendicular, angle), change a mate's distance or angle, and check the whole assembly: how each part is placed, with the motions it still has, whether every mate holds, interferences, volume and mass (`create_new_assembly`, `insert_component`, `move_component`, `list_components`, `get_component_faces`, `add_mate`, `edit_mate`, `remove_from_assembly`, `check_assembly`).
+- [x] Sheet metal, with the SheetMetal workbench: base flanges from closed or open profiles, edge flanges, hems (closed, open, teardrop, rolled), tabs, sketched bends, flat patterns with the bend count and flat size, and the part's thickness, bend radius and K-factor changed later (`sheet_metal_base_flange`, `sheet_metal_edge_flange`, `sheet_metal_hem`, `sheet_metal_tab`, `sheet_metal_sketched_bend`, `sheet_metal_flat_pattern`, `sheet_metal_settings`).
 - [ ] Motion checks: move a part through the travel its mates leave it, and report collisions and the swept range.
 - [ ] Flexible subassemblies (parts that still move inside), and mates to vertices and to reference planes made with `create_plane`.
-- [ ] Sheet metal: base and edge flanges, hems, tabs, bends and flat patterns.
 
 ### Drawing import and export
 
@@ -157,7 +158,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Read DXF files and turn their outlines into fully defined sketches: size, units, layers and contours first, then every outline in one undoable call, rectangles as rectangles, polyline bulges as arcs, units converted, layers to pick (`read_dxf`, `dxf_to_sketch`).
 - [x] Export faces and sketches as DXF, in millimetres, read back to check: the largest flat face, the face at a point, or a sketch (`export_dxf`).
 - [ ] 3D-print checks: report thin walls, overhangs and other problems for printing, and compare the part with an STL to show where they differ.
-- [ ] Export flat patterns as DXF, once there is sheet metal.
+- [x] Export a sheet metal part's flat pattern as DXF, its outline and bend lines on their own layers (`export_flat_pattern`).
 - [ ] Create FreeCAD TechDraw drawings from a part.
 
 ### MCP guidance, packaging and project
@@ -171,7 +172,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Windows and Linux: built on every push, and tested end to end against FreeCAD 26.3 on both.
 - [ ] macOS: builds, but requires testing on a Mac (and signing, so macOS lets a downloaded server run).
 
-## Tools (61)
+## Tools (69)
 
 | Tool | What it does |
 | --- | --- |
@@ -228,6 +229,14 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 | `edit_mate` | A distance or angle mate's new value |
 | `remove_from_assembly` | Components (with their mates) and mates, by name |
 | `check_assembly` | Solver, definitions, mates holding, interferences, volume, mass, size (`interference`) |
+| `sheet_metal_base_flange` | Start sheet metal from a sketch: `thickness`, `bend_radius`, `depth` for an open profile, `k_factor`, `reverse_direction`, `reverse_thickness` |
+| `sheet_metal_edge_flange` | A wall on straight `edges`: `length`, `angle`, `bend_radius`, `flip`, `length_measured`, `position` |
+| `sheet_metal_hem` | Fold `edges` back: `type` closed, open, teardrop or rolled, with `length`, `gap`, `angle`, `radius`, `position`, `reverse` |
+| `sheet_metal_tab` | A flat piece of sheet from a sketch on a face of the sheet |
+| `sheet_metal_sketched_bend` | Bend along sketched lines: `fixed_face`, `angle`, `bend_radius`, `flip`, `position` |
+| `sheet_metal_flat_pattern` | Show it flat or folded (`flatten`); thickness, radius, K-factor, bends, flat size |
+| `sheet_metal_settings` | Change the part's `thickness`, `bend_radius` or `k_factor`; the bends follow |
+| `export_flat_pattern` | The flat pattern to DXF (`filepath`, `bend_lines`, `overwrite`) |
 
 Lengths are millimetres unless `set_units` or a tool's own `unit` says otherwise, and angles are always degrees. Replies are `[SUCCESS] message` followed by the details as JSON; a failure is an MCP error (`isError: true`) with FreeCAD's own wording.
 
@@ -240,6 +249,7 @@ Lengths are millimetres unless `set_units` or a tool's own `unit` says otherwise
 - **Suppressing.** FreeCAD's `Suppressed` setting makes a feature pass its input through unchanged. A feature built on its geometry (a fillet on its edges, a sketch on its face) then fails, so `suppress_features` suppresses those too. A sketch cannot be suppressed: while every feature using it is suppressed it counts as inactive, not as an error, even though its face is gone, and it finds the face again when they are unsuppressed.
 - **DXF.** `read_dxf` and `dxf_to_sketch` read the file in the server, so they need no FreeCAD. `dxf_to_sketch` sends the whole drawing to `draw_shapes` in one call, so it is one undo step. `export_dxf` writes the file in the add-on, as R12 ASCII DXF in millimetres, without FreeCAD's own DXF exporter, which can show dialogs.
 - **Assemblies.** An assembly is FreeCAD's own (the Assembly workbench), so it opens and works in FreeCAD as usual. A component is a link to the body of a saved part, so the assembly must be saved first; closing a part an open assembly uses is refused. Mates are FreeCAD joints: coincident, distance and tangent are Distance joints, concentric is a Cylindrical joint (a Slider with `lock_rotation`), and parallel, perpendicular and angle are the joints of those names. A side can also be an edge (a straight edge works like a cylinder's axis; a circular edge like its plane for coincident and distance, and like its axis for concentric), or a component's origin plane or axis (its body's, or a subassembly's own), for a part with no usable faces such as a swept spring: a plane stands in for a flat face and an axis for a cylinder. A saved assembly inserted into another is a rigid subassembly, FreeCAD's own: it moves as one, its faces and edges are numbered across its parts, and its parts count in the interference check and the mass. FreeCAD's solver quietly drops a joint it finds redundant, and counts one that contradicts the others as redundant too, so after solving every mate is measured on the faces themselves; a mate that does not hold is undone. FreeCAD does not report a component's degrees of freedom, so they are measured: the component is nudged along and about each axis and the assembly solved, and the motions its mates do not take back are reported ("turn about Z"); every placement is put back exactly.
+- **Sheet metal.** FreeCAD has no sheet metal of its own, so these tools use the SheetMetal workbench, and say how to install it when it is missing. A sheet metal part is a body that starts with SheetMetal's base wall; its thickness, bend radius and K-factor are kept on that first feature, and every flange, hem and bend made without its own radius follows a change (`sheet_metal_settings`). A tab is a pad of exactly the sheet's thickness into the sheet. The flat pattern is SheetMetal's Unfold, kept beside the body as "Flat Pattern" and refreshed from the folded part whenever it is asked for. K-factors are ANSI's, as in SolidWorks; 0.5 is assumed, and said so, when none is given. The positions match SolidWorks': an edge flange's material_inside, material_outside and bend_outside are SheetMetal's Material Inside, Thickness Outside and Material Outside, and a sketched bend's bend_centerline, material_inside, material_outside and bend_outside are its middle, backward, forward and intersection of planes.
 - **3D sketches and helixes.** FreeCAD's sketcher draws in a plane only, so a 3D sketch is FreeCAD's own wires and curves at the document's top level (Draft Wires for polylines, with fillets and closing built in; a B-spline curve for an open spline; a Draft BSpline for a closed one), gathered into the body by a SubShapeBinder that carries the sketch's name. A helix is a Part Helix attached concentric to the sketch's circle, its radius an expression on the circle's diameter dimension, bound into the body the same way. Both reopen in any FreeCAD. A sweep mitres sharp corners: with FreeCAD's default transition, a path with a sharp corner is swept only up to it. FreeCAD's join of a sweep onto a helix-swept spring can fail where they meet at a glancing angle and keep the part as it was; such a sweep is refused rather than reported as made.
 - **Picking faces and edges.** Tools take a point on the face or edge (within 0.5 mm), as `get_geometry` reports them, instead of FreeCAD's `Face3`/`Edge7` names, which change when the model changes.
 - **Names.** A name is the object's Label in FreeCAD. Lookups match a Label before an internal name, because FreeCAD may give a new sketch the Label `Sketch` while another sketch's internal name is `Sketch`.

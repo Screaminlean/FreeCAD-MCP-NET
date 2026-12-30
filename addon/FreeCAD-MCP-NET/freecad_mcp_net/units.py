@@ -22,10 +22,11 @@ NAMES = tuple(_FACTOR)
 # A single value that is a length, in a call or a reply.
 LENGTHS = {"depth", "distance", "radius", "diameter", "spacing", "spacing2", "length", "path_length", "circle_diameter",
            "thread_depth", "thread_diameter", "counterbore_depth", "counterbore_diameter", "countersink_diameter",
-           "x", "y", "z", "x1", "y1", "x2", "y2", "cx", "cy", "pitch", "fillet_radius", "radius_bl", "radius_br", "radius_tr", "radius_tl"}
+           "x", "y", "z", "x1", "y1", "x2", "y2", "cx", "cy", "pitch", "fillet_radius", "radius_bl", "radius_br", "radius_tr", "radius_tl",
+           "thickness", "bend_radius", "gap"}
 # A point [x, y, z], or a list of them.
 POINTS = {"point", "points", "center", "start", "end", "origin", "point_on_plane", "min", "max", "size", "positions",
-          "up_to_face", "edges", "add", "remove", "edge", "edge_point", "through", "control_points"}
+          "up_to_face", "edges", "add", "remove", "edge", "edge_point", "through", "control_points", "flat_size", "fixed_face"}
 _REFERENCE = re.compile(r"^\s*(face|edge|vertex)\s*:(.*)$", re.IGNORECASE)
 
 _current = "mm"
