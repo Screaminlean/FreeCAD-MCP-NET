@@ -76,7 +76,15 @@ def _joint_group(asm):
     for o in asm.Group:
         if o.TypeId == "Assembly::JointGroup":
             return o
-    return asm.newObject("Assembly::JointGroup", "Joints")
+    return _new_joint_group(asm)
+
+
+def _new_joint_group(asm):
+    """The group that holds an assembly's mates, hidden: mate markers clutter the view (set_visibility mates=true shows
+    them)."""
+    g = asm.newObject("Assembly::JointGroup", "Joints")
+    model.hide(g)
+    return g
 
 
 def components(asm):
@@ -114,6 +122,15 @@ def _view(obj, kind):
         getattr(JointObject, kind)(obj.ViewObject)
     except Exception:
         pass
+    if not _joint_group_shown(obj):
+        model.hide(obj)
+
+
+def _joint_group_shown(joint):
+    """Whether the mates' group is shown (set_visibility mates=true): a new mate's marker then shows too."""
+    group = next((p for p in joint.InList if p.TypeId == "Assembly::JointGroup"), None)
+    view = getattr(group, "ViewObject", None)
+    return bool(view is not None and view.Visibility)
 
 
 def _ground(asm, comp):
@@ -665,7 +682,7 @@ def create_new_assembly(name="Assembly", path=None):
     doc = App.ActiveDocument
     asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
     asm.Type = "Assembly"
-    asm.newObject("Assembly::JointGroup", "Joints")
+    _new_joint_group(asm)
     doc.recompute()
     if path:
         doc.saveAs(path)

@@ -90,7 +90,7 @@ def _finish(doc, b, feat, wanted, fallback, v0, what, hint, sketches, cut, made=
             s.Label = naming.unique(f"{label} {role}", naming.taken(doc, skip=s))
         else:
             naming.name_sketch(doc, s, wanted, role, notes)
-        model.hide(s)
+        model.hide_sketch(s)
     reply = {"feature": label, "type": feat.TypeId.split("::")[-1], "volume_before": round(v0, 3), "volume_after": round(v1, 3),
              "volume_change": round(v1 - v0, 3), "sketch_definitions": {}}
     for s, _ in sketches:

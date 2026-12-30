@@ -4,7 +4,7 @@ using ModelContextProtocol.Server;
 
 namespace FreeCAD_MCP_NET.Tools;
 
-/// <summary>The colour parts and assembly components are drawn in.</summary>
+/// <summary>How parts and assembly components are drawn: their colour, and whether they are shown.</summary>
 [McpServerToolType]
 public sealed class AppearanceTools(FreeCadSession fc)
 {
@@ -30,5 +30,29 @@ public sealed class AppearanceTools(FreeCadSession fc)
             .Select(t => t.Str(assembly ? "component" : "body")).ToList();
         return ($"Colour set to {r.Str("color")} on {targets.Count} {(assembly ? "component" : "body")}(s)" +
                 $"{(transparency is not null ? $", {transparency:0.#}% transparent" : "")}: {string.Join(", ", targets)}.", r);
+    });
+
+    /// <summary>MCP tool <c>set_visibility</c>.</summary>
+    [McpServerTool(Name = "set_visibility"), Description(
+        "Show or hide things in FreeCAD's 3D view (and in get_view). In a part: bodies, features, sketches or datum planes by name " +
+        "(from list_features), or every datum plane with datum_planes. In an assembly: components or mates by name (from " +
+        "list_components and check_assembly), or every mate's marker with mates. Helper geometry starts hidden: a datum plane once " +
+        "a feature is built from a sketch on it, and mate markers. Saved in the file; needs FreeCAD's window. Undo takes it back.")]
+    public Task<string> Visibility(
+        [Description("true to show, false to hide")] bool visible,
+        [Description("Optional names: in a part, bodies, features, sketches or planes; in an assembly, components (Frame-1) or mates " +
+                     "(Coincident1)")]
+        string[]? names = null,
+        [Description("Part only: every datum plane (create_plane) as well")] bool datum_planes = false,
+        [Description("Assembly only: every mate's marker as well")] bool mates = false,
+        [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
+    {
+        var r = await fc.Call("set_visibility", new { visible, names, datum_planes, mates, document });
+        var changed = r.Items("changed").Select(n => n.GetString()).ToList();
+        var verb = visible ? "Shown" : "Hidden";
+        var text = changed.Count == 0
+            ? $"Nothing changed: {(!r.Items("unchanged").Any() ? "nothing matched" : $"already {(visible ? "shown" : "hidden")}")}."
+            : $"{verb} {changed.Count} object(s): {string.Join(", ", changed)}.";
+        return (text, r);
     });
 }
