@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
-"""FreeCAD-MCP-NET add-on: a small workbench with commands to start and stop the server, and auto-start if set."""
+"""FreeCAD-MCP-NET add-on, loaded by FreeCAD with its window: a small workbench with commands to start and stop the server, and auto-start if set."""
 
-import importlib.util
 import os
 
 import FreeCAD as App
@@ -9,11 +8,9 @@ import FreeCADGui as Gui
 
 
 def _icon():
-    """The workbench icon, found next to the add-on's package without importing it (nothing heavy at start-up)."""
-    spec = importlib.util.find_spec("freecad_mcp_net")
-    if spec is None or not spec.origin:
-        return ""
-    return os.path.join(os.path.dirname(os.path.dirname(spec.origin)), "Resources", "icons", "FreeCAD-MCP-NET.svg")
+    """The workbench icon, in the add-on's Resources folder, two levels above this package."""
+    addon = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    return os.path.join(addon, "Resources", "icons", "FreeCAD-MCP-NET.svg")
 
 
 class _StartServer:
@@ -21,12 +18,12 @@ class _StartServer:
         return {"MenuText": "Start MCP server", "ToolTip": "Let the FreeCAD-MCP-NET server drive this FreeCAD (localhost only)."}
 
     def IsActive(self):
-        from freecad_mcp_net import server
+        from . import server
 
         return not server.is_running()
 
     def Activated(self):
-        from freecad_mcp_net import server
+        from . import server
 
         App.Console.PrintMessage(server.start() + "\n")
 
@@ -36,19 +33,19 @@ class _StopServer:
         return {"MenuText": "Stop MCP server", "ToolTip": "Stop accepting requests from the FreeCAD-MCP-NET server."}
 
     def IsActive(self):
-        from freecad_mcp_net import server
+        from . import server
 
         return server.is_running()
 
     def Activated(self):
-        from freecad_mcp_net import server
+        from . import server
 
         App.Console.PrintMessage(server.stop() + "\n")
 
 
 class _AutoStart:
     def GetResources(self):
-        from freecad_mcp_net import server
+        from . import server
 
         on = server.settings()["auto_start"]
         return {"MenuText": "Start server with FreeCAD", "ToolTip": "Start the MCP server every time FreeCAD starts.", "Checkable": on}
@@ -57,7 +54,7 @@ class _AutoStart:
         return True
 
     def Activated(self, checked=None):
-        from freecad_mcp_net import server
+        from . import server
 
         p = App.ParamGet(server.PARAMS)
         p.SetBool("AutoStart", bool(checked) if checked is not None else not p.GetBool("AutoStart", False))
@@ -86,7 +83,7 @@ Gui.addWorkbench(FreeCADMCPNETWorkbench())
 
 def _auto_start():
     try:
-        from freecad_mcp_net import server
+        from . import server
 
         if server.settings()["auto_start"] and not server.is_running():
             App.Console.PrintMessage(server.start() + "\n")

@@ -12,9 +12,13 @@ FreeCAD.getUserAppDataDir = lambda: base + os.sep
 sys.path.insert(0, os.environ["FC_ADDON_DIR"])
 # An installed copy of the add-on (in FreeCAD's Mod folder) is imported while FreeCAD starts: drop it, so the sandbox
 # runs the code under test.
-for name in [m for m in sys.modules if m == "freecad_mcp_net" or m.startswith("freecad_mcp_net.")]:
+# (freecad_mcp_net is the package's name before 1.3.3.)
+for name in [m for m in sys.modules if m.split(".")[:2] == ["freecad", "mcp_net"] or m.split(".")[0] == "freecad_mcp_net"]:
     del sys.modules[name]
-from freecad_mcp_net import server
+import freecad  # noqa: E402  (FreeCAD fixes the namespace's folders as it starts: put the code under test first)
+
+freecad.__path__.insert(0, os.path.join(os.environ["FC_ADDON_DIR"], "freecad"))
+from freecad.mcp_net import server  # noqa: E402
 
 if not os.path.abspath(server.__file__).startswith(os.path.abspath(os.environ["FC_ADDON_DIR"])):
     raise RuntimeError(f"The sandbox loaded the add-on from {server.__file__}, not from {os.environ['FC_ADDON_DIR']}")

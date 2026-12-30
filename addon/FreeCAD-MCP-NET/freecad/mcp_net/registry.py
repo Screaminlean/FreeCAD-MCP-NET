@@ -18,9 +18,10 @@ PROTOCOL_VERSION = 1
 
 def _version():
     """The project's version, from the package.xml that FreeCAD loaded the add-on through: the repository's or the
-    release's top folder, two levels above this add-on's folder (addon/FreeCAD-MCP-NET). The one source of the version."""
-    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    for folder in (here, os.path.dirname(here), os.path.dirname(os.path.dirname(here))):
+    release's top folder, above this package (addon/FreeCAD-MCP-NET/freecad/mcp_net). The one source of the version."""
+    folder = os.path.dirname(os.path.abspath(__file__))
+    for _ in range(5):
+        folder = os.path.dirname(folder)
         try:
             with open(os.path.join(folder, "package.xml"), encoding="utf-8") as f:
                 m = re.search(r"<version>\s*([^<\s]+)\s*</version>", f.read())

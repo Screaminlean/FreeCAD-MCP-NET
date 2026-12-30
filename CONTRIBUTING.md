@@ -23,11 +23,11 @@ The server talks MCP over standard input and output. Never write ordinary output
 ## How the parts fit together
 
 - The **server** (`FreeCAD-MCP-NET/`) defines the MCP tools. The tools hold no modelling logic: each one passes its arguments to the add-on with `FreeCadSession.Call(...)` and turns the reply into text with `Reply.Do(...)`.
-- The **add-on** (`addon/FreeCAD-MCP-NET/freecad_mcp_net/`) does the modelling. Each operation is a Python function registered with `@op(name)`, and runs on FreeCAD's GUI thread. Operations that change the model are registered with `modifies=True`, so they run in one undo transaction that is rolled back if they fail or leave a feature in error.
+- The **add-on** (`addon/FreeCAD-MCP-NET/freecad/mcp_net/`) does the modelling. Each operation is a Python function registered with `@op(name)`, and runs on FreeCAD's GUI thread. Operations that change the model are registered with `modifies=True`, so they run in one undo transaction that is rolled back if they fail or leave a feature in error.
 
 ## Adding or changing a tool
 
-1. Add the operation to the right module in `freecad_mcp_net` (or a new module, imported in `__init__.py`). Raise `OpError` with a message that says what to do next; it becomes the tool's error.
+1. Add the operation to the right module in `freecad/mcp_net` (or a new module, imported in `operations.py`). Raise `OpError` with a message that says what to do next; it becomes the tool's error.
 2. Add the tool to the right class in `FreeCAD-MCP-NET/Tools/`, with `[McpServerTool(Name = "...")]` and a `[Description(...)]` on the tool and on every parameter. Reuse the shared descriptions in `Docs`.
 3. Follow the conventions the other tools use:
    - Lengths are millimetres and angles degrees.

@@ -217,6 +217,8 @@ def start(port=None, token=None):
     token = _token_from_settings() if shared else token
     if not token:
         return "FreeCAD-MCP-NET did not start: it always requires a token, and was given an empty one."
+    from . import operations  # noqa: F401  (registers every operation, the first time the server starts)
+
     dispatcher = GuiDispatcher()
     try:
         srv = _Server(("127.0.0.1", port), _Handler)

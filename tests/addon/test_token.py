@@ -41,10 +41,8 @@ class _Params:
 
 params = _Params()
 sys.modules["FreeCAD"] = types.SimpleNamespace(ParamGet=lambda path: params, Vector=type("Vector", (), {}))
-package = types.ModuleType("freecad_mcp_net")   # the package without its __init__, which loads every operation
-package.__path__ = [os.path.join(ADDON, "freecad_mcp_net")]
-sys.modules["freecad_mcp_net"] = package
-server = importlib.import_module("freecad_mcp_net.server")
+sys.path.insert(0, ADDON)
+server = importlib.import_module("freecad.mcp_net.server")   # the package's __init__ loads nothing, so no FreeCAD needed
 
 home = tempfile.mkdtemp(prefix="fcmcpnet-token-")
 os.environ["APPDATA" if os.name == "nt" else "XDG_CONFIG_HOME"] = home
