@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Starts the FreeCAD-MCP-NET server over stdio and checks it lists every tool and the prompt. Needs no FreeCAD, so CI
 runs it on every push.
 

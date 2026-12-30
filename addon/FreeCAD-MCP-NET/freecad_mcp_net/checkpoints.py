@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Checkpoints: named points in a document's undo history, to roll back to when later steps go wrong.
 
 Every change the add-on makes is one undo step, named "<operation> #<n>" (see registry). A checkpoint records the

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Checks the add-on's token handling without FreeCAD: a token is made the first time and kept, and it is written to the
 token file the server reads, readable by this user only. Needs no FreeCAD, so CI runs it on every push.
 
@@ -73,6 +74,11 @@ with open(blocked, "w") as f:
 os.environ["APPDATA" if os.name == "nt" else "XDG_CONFIG_HOME"] = blocked
 problem = server._share_token(9890, first)
 check("a token file that cannot be written is reported, not fatal", problem is not None and "--token" in problem, problem)
+
+message = server.start(9899, "")
+check("the server will not start without a token (it cannot be turned off)", "did not start" in message and not server.is_running(), message)
+params.values["Token"] = ""
+check("an empty token in FreeCAD's parameters is replaced by a random one", len(server._token_from_settings()) >= 40)
 
 shutil.rmtree(home, ignore_errors=True)
 print(f"\n{'All checks passed' if not failures else f'{len(failures)} failed: ' + ', '.join(failures)}")

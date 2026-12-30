@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """How much of the computer's memory FreeCAD is using, with a warning when it is a lot.
 
 Found by testing FreeCAD 26.3 (tests/addon/memory_soak.py): the windowed FreeCAD keeps about 0.4 MB from every document it

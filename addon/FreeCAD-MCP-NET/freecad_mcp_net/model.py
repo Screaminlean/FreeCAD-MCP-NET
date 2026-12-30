@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Shared helpers for the part operations: bodies, sketches, points and picking faces and edges by a point on them.
 
 Lengths are millimetres and angles degrees throughout, FreeCAD's own units.

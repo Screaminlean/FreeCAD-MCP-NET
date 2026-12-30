@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Soak test: does FreeCAD keep memory, handles or threads from documents it has closed?
 
 Usage: python memory_soak.py [rounds] [mode]   (against the sandbox from start_sandbox.py; default 300 rounds, mode full)

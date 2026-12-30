@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """FreeCAD-MCP-NET add-on: lets the FreeCAD-MCP-NET server model parts in a running FreeCAD.
 
 Importing the package registers every operation; ``server.start()`` begins listening.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Packs a published FreeCAD-MCP-NET server and the add-on into release packages.
 
 Usage: python build_packages.py PUBLISH-DIR [OUT-DIR]
@@ -115,8 +116,7 @@ def main():
     with zip_file(path) as z:
         z.write(os.path.join(ROOT, "package.xml"), "FreeCAD-MCP-NET/package.xml")
         z.write(licence, "FreeCAD-MCP-NET/LICENSE")
-        z.write(icon, "FreeCAD-MCP-NET/FreeCAD-MCP-NET/icon.png")   # package.xml's <icon>
-        add_tree(z, ADDON, "FreeCAD-MCP-NET/addon/FreeCAD-MCP-NET")
+        add_tree(z, ADDON, "FreeCAD-MCP-NET/addon/FreeCAD-MCP-NET")   # with package.xml's <icon>, Resources/icons
     report(path)
 
     # the server on its own

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Materials from FreeCAD's material library: list them, and set one on the part's bodies so their mass is known.
 
 Only materials with a density are offered, because the point of setting one here is the mass. A body's material is

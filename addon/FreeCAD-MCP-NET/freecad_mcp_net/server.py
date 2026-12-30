@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """The add-on's server: JSON over HTTP on the local machine only.
 
 A request is ``POST /rpc`` with a JSON body ``{"method": "...", "params": {...}, "timeout": seconds}``. The reply is
@@ -31,6 +32,9 @@ MAX_BODY = 32 * 1024 * 1024
 SOCKET_TIMEOUT = 30.0   # seconds a connection may send nothing (while FreeCAD works on a request, it is not reading)
 MAX_CONNECTIONS = 16
 PARAMS = "User parameter:BaseApp/Preferences/Mod/FreeCAD-MCP-NET"
+WARNING = ("FreeCAD-MCP-NET: the MCP server is on. A connected AI agent (MCP client) can create, change, save and export "
+           "documents and read and write files, with your permissions. Connect only agents you trust, keep their tool "
+           "approval prompts on, and choose Stop MCP server when you are done.")
 
 
 def _json_default(value):
@@ -75,10 +79,9 @@ class _Handler(BaseHTTPRequestHandler):
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
         if host not in ("127.0.0.1", "localhost", "::1"):
             return self._refuse(403, "forbidden", "Only requests to the loopback address are accepted.")
-        if srv.token:
-            given = self.headers.get("Authorization") or ""
-            if not hmac.compare_digest(given.encode("utf-8"), f"Bearer {srv.token}".encode("utf-8")):
-                return self._refuse(401, "unauthorized", "Missing or wrong token.")
+        given = self.headers.get("Authorization") or ""   # always required: there is no way to run without a token
+        if not srv.token or not hmac.compare_digest(given.encode("utf-8"), f"Bearer {srv.token}".encode("utf-8")):
+            return self._refuse(401, "unauthorized", "Missing or wrong token.")
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
@@ -212,6 +215,8 @@ def start(port=None, token=None):
     port = cfg["port"] if port is None else int(port)
     shared = token is None   # a token passed in (the test sandbox's) is not written to the user's settings folder
     token = _token_from_settings() if shared else token
+    if not token:
+        return "FreeCAD-MCP-NET did not start: it always requires a token, and was given an empty one."
     dispatcher = GuiDispatcher()
     try:
         srv = _Server(("127.0.0.1", port), _Handler)
@@ -219,12 +224,12 @@ def start(port=None, token=None):
         dispatcher.stop()
         return f"FreeCAD-MCP-NET could not listen on port {port}: {e}"
     srv.dispatcher = dispatcher
-    srv.token = token or None
+    srv.token = token
     problem = _share_token(port, token) if shared else None
     threading.Thread(target=srv.serve_forever, name="FreeCAD-MCP-NET", daemon=True).start()
     _running = srv
-    return (f"FreeCAD-MCP-NET {registry.ADDON_VERSION} listening on 127.0.0.1:{port}{' (token required)' if srv.token else ''}."
-            + (problem or ""))
+    App.Console.PrintWarning(WARNING + "\n")
+    return (f"FreeCAD-MCP-NET {registry.ADDON_VERSION} listening on 127.0.0.1:{port} (token required)." + (problem or ""))
 
 
 def stop():

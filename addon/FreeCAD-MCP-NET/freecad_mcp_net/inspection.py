@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Looking at the part: a summary (volume, size, sketches), its faces and edges with a point on each, and a screenshot."""
 
 import base64

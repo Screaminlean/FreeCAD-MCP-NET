@@ -39,7 +39,9 @@ The server talks MCP over standard input and output. Never write ordinary output
 6. Update `README.md`: the Tools table and its count, and the roadmap.
 7. If the tool changes how a part should be built, update the guidance in `plugin/skills/freecad-modeling/SKILL.md`: it is both the plugin's skill and the server's `modeling_strategy` prompt.
 
-The project's version is `<version>` in `package.xml` at the repository's top, and nowhere else: the add-on, the server and the packages all read it. A pull request does not need to change it; it is raised when a release is made.
+The project's version is `<version>` in `package.xml` at the repository's top, and nowhere else: the add-on, the server and the packages all read it. A pull request does not need to change it; the maintainer raises it, with `<date>`, before a change is merged.
+
+`main` is the release branch, the one FreeCAD's Addon Manager installs from: work is done on other branches and merged into `main` only by pull request, after the checks pass, as a new version that is then tagged and released. Nothing unfinished goes onto `main`.
 
 ## Validation
 

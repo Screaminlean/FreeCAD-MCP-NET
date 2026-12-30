@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Documents: create, open, save, close, list and pick the active one."""
 
 import os

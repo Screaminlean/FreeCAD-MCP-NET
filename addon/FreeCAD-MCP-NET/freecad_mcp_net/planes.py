@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Reference planes (PartDesign datum planes), to sketch on where there is no standard plane or flat face.
 
 Each plane is attached to what it is built from, so it moves when they change: an offset plane to its plane or face

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Sheet metal, with the SheetMetal workbench (an add-on from FreeCAD's Addon Manager; FreeCAD has no sheet metal of its own).
 
 A sheet metal part is a body that starts with a SheetMetal base wall (sheet_metal_base_flange). Its thickness, bend radius

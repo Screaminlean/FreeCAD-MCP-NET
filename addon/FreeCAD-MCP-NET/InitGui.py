@@ -1,7 +1,19 @@
+# SPDX-License-Identifier: MPL-2.0
 """FreeCAD-MCP-NET add-on: a small workbench with commands to start and stop the server, and auto-start if set."""
+
+import importlib.util
+import os
 
 import FreeCAD as App
 import FreeCADGui as Gui
+
+
+def _icon():
+    """The workbench icon, found next to the add-on's package without importing it (nothing heavy at start-up)."""
+    spec = importlib.util.find_spec("freecad_mcp_net")
+    if spec is None or not spec.origin:
+        return ""
+    return os.path.join(os.path.dirname(os.path.dirname(spec.origin)), "Resources", "icons", "FreeCAD-MCP-NET.svg")
 
 
 class _StartServer:
@@ -55,6 +67,7 @@ class _AutoStart:
 class FreeCADMCPNETWorkbench(Gui.Workbench):
     MenuText = "MCP (.NET)"
     ToolTip = "Start and stop the FreeCAD-MCP-NET server"
+    Icon = _icon()
 
     def Initialize(self):
         commands = ["FCMCPNET_Start", "FCMCPNET_Stop", "FCMCPNET_AutoStart"]

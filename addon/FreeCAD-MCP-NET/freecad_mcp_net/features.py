@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """PartDesign features: pad, pocket, fillet, chamfer and shell, plus listing, renaming and undo.
 
 Each feature reply gives the feature's name and the part's volume before and after, so a feature that changed nothing

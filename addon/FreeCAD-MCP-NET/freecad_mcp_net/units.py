@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Units other than millimetres.
 
 Every operation takes an optional ``unit`` (mm, cm, m, inch or ft; default mm). The registry turns the call's lengths into

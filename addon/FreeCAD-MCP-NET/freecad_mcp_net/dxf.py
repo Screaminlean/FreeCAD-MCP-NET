@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Exporting flat outlines to DXF: a flat face of the part, or a sketch, for laser, water-jet or plasma cutting.
 
 The file is written here rather than with FreeCAD's DXF exporter, which may show dialogs and depends on preferences. It is
