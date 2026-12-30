@@ -64,3 +64,9 @@ fully_defined: a pin in a hole is `concentric` with `lock_rotation` plus a `coin
 `coincident` faces (`alignment` anti_aligned for face to face, aligned for flush side by side). Each reply says what a
 component can still do ("slide along Z", "turn about Z"), so add the mate that stops it. A mate that does not hold with
 the others is undone. Finish with `check_assembly`: every mate holding, no interferences unless intended.
+
+A part with no usable faces (a swept spring: a spline coil and two small tilted end caps) is mated by its origin planes
+and axes instead: `{component, plane: "XY" | "XZ" | "YZ"}` works like a flat face and `{component, axis: "X" | "Y" | "Z"}`
+like a cylinder. A spring on a bore: `concentric` from its Z axis to the bore (or its XZ and YZ planes `coincident` with
+the base's), and a `distance` from its XY plane to the face it sits on. Don't ground such a part with `move_component`:
+it would not follow when the base changes.

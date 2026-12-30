@@ -15,7 +15,7 @@ public static class ModelingPrompt
         "constrains it; every sketch must report fully_defined (check_sketches) before you finish; give features meaningful names; " +
         "verify with get_model_summary and one get_view; to rebuild from a PDF drawing use read_pdf with the absolute file path, from a DXF use read_dxf then dxf_to_sketch; " +
         "in an assembly (create_new_assembly with a path), place saved parts with insert_component and add_mate on faces from " +
-        "get_component_faces until each is fully_defined, then check_assembly; for a path bent in 3D use create_3d_sketch and " +
+        "get_component_faces (or a component's origin plane or axis, for a part such as a spring with no usable faces) until each is fully_defined, then check_assembly; for a path bent in 3D use create_3d_sketch and " +
         "draw_3d_shapes, for a spring or coil helix, then sweep along it.";
 
     /// <summary>The full workflow: the plugin's skill file, embedded in the exe, so one text serves both.</summary>

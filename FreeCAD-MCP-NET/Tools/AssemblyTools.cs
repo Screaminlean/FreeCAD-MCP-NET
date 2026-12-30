@@ -110,7 +110,8 @@ public sealed class AssemblyTools(FreeCadSession fc)
     /// <summary>MCP tool <c>add_mate</c>.</summary>
     [McpServerTool(Name = "add_mate"), Description(
         "Mate two components of the active assembly by a face of each (component and face number from get_component_faces, or a point " +
-        "on the face). Types: coincident (two flat faces flush), concentric (two cylinders on one axis: a shaft in a hole; " +
+        "on the face), or by a component's origin planes (plane: XY, XZ, YZ) and axes (axis: X, Y, Z), for a part with no usable faces " +
+        "such as a swept spring: an origin plane works like a flat face and an origin axis like a cylinder. Types: coincident (two flat faces flush), concentric (two cylinders on one axis: a shaft in a hole; " +
         "lock_rotation also stops it turning about the axis), tangent (a flat face against a cylinder), distance (two flat faces " +
         "distance apart; flip puts the second on the other side of the first), parallel and perpendicular (flat faces or cylinder " +
         "axes), angle (degrees between them). alignment is aligned (normals the same way), anti_aligned (opposed: two parts face to " +
@@ -186,8 +187,10 @@ public sealed class AssemblyTools(FreeCadSession fc)
     });
 }
 
-/// <summary>One side of a mate: a face of a component, by number or by a point on it.</summary>
+/// <summary>One side of a mate: a face of a component (by number or by a point on it), or one of its origin planes or axes.</summary>
 public sealed record MateRef(
     [property: Description("Component name from list_components, e.g. Plate-1")] string component,
     [property: Description("Face number from get_component_faces")] int? face = null,
-    [property: Description("Or a point [x, y, z] on the face, in the length unit, within 0.5 mm of it")] double[]? point = null);
+    [property: Description("Or a point [x, y, z] on the face, in the length unit, within 0.5 mm of it")] double[]? point = null,
+    [property: Description("Or the component's origin plane: XY | XZ | YZ (coincident, distance, parallel, perpendicular, angle)")] string? plane = null,
+    [property: Description("Or the component's origin axis: X | Y | Z (concentric, parallel, perpendicular, angle)")] string? axis = null);
