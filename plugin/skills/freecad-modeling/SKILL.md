@@ -50,6 +50,13 @@ To change a size, do not rebuild: `list_dimensions` (for the feature or sketch) 
 measures, then `set_dimensions` changes one or more at once. `edit_sketch` shows a sketch's shapes, numbered, and removes
 shapes; add to an existing sketch with `draw_shapes` and its name.
 
+When the user points at something ("this face", "the edge I selected", "make this 1mm smaller"), call `get_selection`
+rather than guessing which one they mean. A face comes with its `point` and `built_by`, the features that made it (the
+newest last) and their sketches: `list_dimensions` on that feature, then `set_dimensions` (or `edit_extrude` for a depth).
+In a sketch open for editing, a selected dimension comes with its `set_dimensions` name. If nothing is selected, ask the
+user to click what they mean in FreeCAD (Ctrl+click for several) and call it again. Say which dimension you will change
+and its new value before changing it when the request could mean more than one.
+
 ## From a PDF drawing
 `read_pdf` with the absolute path returns each page's text and image. Read every dimension before modelling; ask the
 user about anything the drawing leaves unclear rather than guessing.

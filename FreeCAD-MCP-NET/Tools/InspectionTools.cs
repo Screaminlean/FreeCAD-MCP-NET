@@ -25,6 +25,31 @@ public sealed class InspectionTools(FreeCadSession fc)
         return ($"{r.Items("faces").Count()} face(s), {r.Items("edges").Count()} edge(s) on {r.Str("body")}.", r);
     });
 
+    /// <summary>MCP tool <c>get_selection</c>.</summary>
+    [McpServerTool(Name = "get_selection"), Description(
+        "What the user has selected in FreeCAD's window (Ctrl+click for several), so they can point at what they mean: \"make this face " +
+        "1mm smaller\". A part's face, edge or corner comes with its get_geometry id and a 'point' on it to pass to other tools; a face " +
+        "also with 'built_by', the features whose shape made it (the newest last) and their sketches: look there with list_dimensions, " +
+        "then change it with set_dimensions or edit_extrude. An assembly's face or edge comes with its component and the number " +
+        "get_component_faces gives it, for add_mate. In a sketch open for editing, a dimension comes with its set_dimensions name and a " +
+        "line, arc or point with its edit_sketch shape number. Changes nothing; needs FreeCAD's window. If nothing is selected, ask the " +
+        "user to click what they mean, then call it again.")]
+    public Task<string> Selection(
+        [Description(Docs.Unit)] string? unit = null,
+        [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
+    {
+        var r = await fc.Call("get_selection", new { document, unit });
+        var items = r.Items("selection").ToList();
+        if (items.Count == 0)
+            return ($"Nothing is selected in {r.Str("document")}: ask the user to click what they mean in FreeCAD, then call get_selection again.", r);
+        var named = items.Select(i =>
+        {
+            var element = i.Str("element");
+            return element is null ? i.Str("object") : $"{i.Str("component") ?? i.Str("object")}.{element}";
+        });
+        return ($"{items.Count} selected in {r.Str("document")}: {string.Join(", ", named)}.", r);
+    });
+
     /// <summary>MCP tool <c>get_model_summary</c>.</summary>
     [McpServerTool(Name = "get_model_summary"), Description(
         "Summarise the part: each body's volume, surface area, size, validity, material and mass (once set_material has given it a " +

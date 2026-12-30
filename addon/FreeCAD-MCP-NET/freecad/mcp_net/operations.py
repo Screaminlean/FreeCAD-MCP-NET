@@ -3,4 +3,4 @@
 when the server is started, not at every FreeCAD start."""
 
 from . import registry  # noqa: F401  (first: the others register into it)
-from . import documents, sketches, features, inspection, edits, holes, patterns, materials, planes, checkpoints, sweeps, dimensions, dxf, assembly, paths, sheetmetal, threads, appearance, visibility  # noqa: F401
+from . import documents, sketches, features, inspection, edits, holes, patterns, materials, planes, checkpoints, sweeps, dimensions, dxf, assembly, paths, sheetmetal, threads, appearance, visibility, selection  # noqa: F401

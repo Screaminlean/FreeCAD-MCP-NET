@@ -141,6 +141,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Checkpoints: mark the part and roll back to the mark, exactly, through FreeCAD's undo history. A checkpoint that has been undone past or has dropped off the history (20 steps unless raised in FreeCAD's preferences) is refused before anything changes (`create_checkpoint`, `list_checkpoints`, `rollback_to_checkpoint`, `delete_checkpoint`).
 - [x] Materials from FreeCAD's library (those with a density), searched by name or class and set on the part's bodies, with each body's material and mass in the summary (`list_materials`, `set_material`, `get_model_summary`).
 - [x] Colours: a part's bodies, saved in its file and shown in every assembly that uses it, kept by features added later, or an assembly's own components, with transparency; materials keep them (`set_appearance`, `get_model_summary`).
+- [x] Read what the user has selected in FreeCAD's window: a part's faces, edges and corners with their `get_geometry` ids and points and the features and sketches that made them, an assembly component's faces and edges by their `get_component_faces` numbers, and in a sketch being edited its dimensions by name and its shapes by number, so a change can be asked for by pointing at it (`get_selection`).
 - [x] Show and hide bodies, features, sketches and datum planes of a part, or components and mate markers of an assembly; a datum plane hides once a feature is built on it, and mate markers start hidden (`set_visibility`, `list_features`).
 - [ ] Equations: drive dimensions from named parameters and formulas (FreeCAD expressions and a parameter spreadsheet), listed and changed by name.
 - [x] Shell: hollow a part to a wall thickness, inward or outward, leaving open the faces named by a point on each, or as a closed hollow body (`shell`).
@@ -176,7 +177,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Windows and Linux: built on every push, and tested end to end against FreeCAD 26.3 on both.
 - [ ] macOS: builds, but requires testing on a Mac (and signing, so macOS lets a downloaded server run).
 
-## Tools (73)
+## Tools (74)
 
 | Tool | What it does |
 | --- | --- |
@@ -221,6 +222,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 | `edit_fillet_edges` | `add` / `remove` edges by point, `radius` / `distance` |
 | `suppress_features` | Suppress or unsuppress by name (`suppress`) |
 | `get_geometry` | Faces and edges with a point on each |
+| `get_selection` | What is selected in FreeCAD's window: faces, edges and corners (with `get_geometry` id, point and `built_by` features and sketches), assembly faces and edges (component and number), a sketch's dimensions and shapes while it is edited, whole objects |
 | `get_model_summary` | Volume, area, size, validity, material and mass, and sketch definition |
 | `get_view` | PNG of the 3D view: `iso`, `front`, `top`, `right`, `back`, `left`, `bottom` |
 | `export_model` | STEP, STL, IGES or BREP, read back (`overwrite`) |

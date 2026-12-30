@@ -27,7 +27,7 @@ LENGTHS = {"depth", "distance", "radius", "diameter", "spacing", "spacing2", "le
            "thickness", "bend_radius", "gap", "major_diameter", "minor_diameter"}
 # A point [x, y, z], or a list of them.
 POINTS = {"point", "points", "center", "start", "end", "origin", "point_on_plane", "min", "max", "size", "positions",
-          "up_to_face", "edges", "add", "remove", "edge", "edge_point", "through", "control_points", "flat_size", "fixed_face", "faces", "face"}
+          "up_to_face", "edges", "add", "remove", "edge", "edge_point", "through", "control_points", "flat_size", "fixed_face", "faces", "face", "picked"}
 _REFERENCE = re.compile(r"^\s*(face|edge|vertex)\s*:(.*)$", re.IGNORECASE)
 
 _current = "mm"

@@ -569,6 +569,59 @@ for label, kw, words in (("nothing to change", dict(visible=False), "Say what to
     check(f"set_visibility refuses {label}", not r["ok"] and words in r["error"]["message"], r)
 ok("close_document", document=vd)
 
+# --- what the user has selected (set here by the sandbox's own sandbox_select, as clicks would) ---
+sd = ok("new_document", name="Selection Test")["document"]
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 40, "y2": 20}])
+ok("pad", depth=10, name="Block")
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "circle", "x": 20, "y": 10, "radius": 3}])
+ok("pocket", through_all=True, both_directions=True, name="Bore")
+ok("sandbox_select", items=[])
+gs = ok("get_selection")
+check("get_selection with nothing selected says so", gs["count"] == 0 and gs["selection"] == [] and "click" in gs["hint"], gs)
+ok("sandbox_select", top="Body", items=[{"object": "Bore", "face_at": [40, 10, 5]}])
+gs = ok("get_selection")
+item = gs["selection"][0] if gs["selection"] else {}
+face = item.get("face", {})
+right = next(f for f in ok("get_geometry", include_edges=False)["faces"] if f["normal"] == [1, 0, 0])
+check("get_selection: a face, by its get_geometry id and point", gs["count"] == 1 and item["object"] == "Bore"
+      and item["body"] == "Body" and face.get("id") == right["id"] and face.get("normal") == [1, 0, 0]
+      and abs(face["picked"][0] - 40) < 1e-6, gs)
+built = item.get("built_by", [])
+check("...with the feature that made it and its sketch", [b["feature"] for b in built] == ["Block"]
+      and built[0]["sketches"] == ["Block Sketch"], built)
+ok("sandbox_select", top="Body", items=[{"object": "Bore", "face_at": [23, 10, 5]}])
+item = ok("get_selection")["selection"][0]
+check("get_selection: the bore's face, made by the pocket", item["face"]["type"] == "Cylinder"
+      and abs(item["face"]["radius"] - 3) < 1e-6 and item["built_by"][-1]["feature"] == "Bore", item)
+ok("sandbox_select", top="Body", items=[{"object": "Bore", "edge_at": [40, 0, 5]}, {"object": "Block Sketch"}])
+gs = ok("get_selection")
+check("get_selection: an edge and a whole sketch together", gs["count"] == 2
+      and abs(gs["selection"][0]["edge"]["length"] - 10) < 1e-6 and gs["selection"][1]["kind"] == "sketch"
+      and "element" not in gs["selection"][1], gs)
+ok("sandbox_select", top="Body", items=[{"object": "Bore", "face_at": [40, 10, 5]}])
+gi = ok("get_selection", unit="inch")
+check("get_selection in inches", gi["unit"] == "in" and abs(gi["selection"][0]["face"]["point"][0] - 40 / 25.4) < 1e-6, gi)
+ok("sandbox_edit", sketch="Block Sketch")
+names_ = {d["name"] for d in ok("list_dimensions", feature="Block")["dimensions"]}
+found = None
+for n in range(1, 30):
+    ok("sandbox_select", top="Body", items=[{"object": "Block Sketch", "sub": f"Constraint{n}"}])
+    sel = ok("get_selection")["selection"]
+    if sel and "dimension" in sel[0]:
+        found = sel[0]
+        break
+check("get_selection in a sketch being edited: a dimension by its set_dimensions name", found is not None
+      and found["editing"] and found["dimension"]["name"] in names_, found)
+ok("sandbox_select", top="Body", items=[{"object": "Block Sketch", "sub": "Edge1"}])
+sel = ok("get_selection")
+check("...and a line by its shape number", sel["editing_sketch"] == "Block Sketch"
+      and sel["selection"][0]["shape"]["shape"] == 1 and sel["selection"][0]["shape"]["type"] == "line", sel)
+ok("sandbox_edit")
+ok("sandbox_select", items=[])
+ok("close_document", document=sd)
+
 ed = ok("new_document", name="Empty Info")["document"]
 di = ok("get_document_info")
 check("get_document_info on an empty document", di["bodies"] == [] and di["total_volume"] == 0 and di["total_mass_kg"] is None
@@ -1171,6 +1224,12 @@ check("set_visibility hides a mate and a component by name", sv["changed"] == ["
 sv = ok("set_visibility", visible=False, mates=True)
 check("hiding the markers again leaves the one already hidden", "Concentric1" in sv["unchanged"] and "Joints" in sv["changed"], sv)
 ok("set_visibility", visible=True, names=["Block-2"])
+cf = ok("get_component_faces", component="Block-2")["faces"][2]
+ok("sandbox_select", top="Assembly", items=[{"object": "Block-2", "face_at": cf["point"]}])
+item = ok("get_selection")["selection"][0]
+check("get_selection in an assembly: the component and its face number", item.get("component") == "Block-2"
+      and item.get("face", {}).get("face") == cf["face"], (item, cf))
+ok("sandbox_select", items=[])
 for label, kw, words in (("datum planes in an assembly", dict(visible=False, datum_planes=True), "is an assembly"),
                          ("an unknown component", dict(visible=False, names=["Wing-1"]), "No component or mate named 'Wing-1'")):
     r = call("set_visibility", **kw)
