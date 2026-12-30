@@ -1377,6 +1377,108 @@ bb = ok("get_geometry", include_faces=False, include_edges=False)["bounding_box"
 check("...or the other side", bb["min"][0] == 0 and bb["max"][0] < 40 and bb["max"][2] > 60, bb)
 ok("close_document", document=sd)
 
+# --- shell ----------------------------------------------------------------------------------------------------------
+for label, kw, want in (("inward, top face open", dict(faces=[[20, 15, 20]]), 24000 - 36 * 26 * 18),
+                        ("outward, top face open", dict(faces=[[20, 15, 20]], outward=True), 44 * 34 * 22 - 24000),
+                        ("closed, inward", dict(), 24000 - 36 * 26 * 16),
+                        ("closed, outward", dict(outward=True), 44 * 34 * 24 - 24000)):
+    sd = ok("new_document", name="Shell Test")["document"]
+    ok("create_sketch", plane="XY")
+    ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 40, "y2": 30}])
+    ok("pad", depth=20)
+    sh = ok("shell", thickness=2, **kw)
+    check(f"shell {label}: the walls' volume by hand", abs(sh["volume_after"] - want) < 1e-3 and sh["closed"] == (not kw.get("faces")), (want, sh))
+    ok("close_document", document=sd)
+sd = ok("new_document", name="Shell Errors")["document"]
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 40, "y2": 30}])
+ok("pad", depth=20)
+r = call("shell", thickness=20, faces=[[20, 15, 20]])
+check("shell refuses walls too thick to fit, and leaves the part as it was", not r["ok"] and abs(ok("get_model_summary")["total_volume"] - 24000) < 1e-6, r)
+r = call("shell", thickness=2, faces=[[20, 15, 20], [20, 15, 20]])
+check("shell refuses the same face twice", not r["ok"] and "same face" in r["error"]["message"], r)
+check("shell in inches", abs(ok("shell", thickness=0.1, faces=[[20 / 25.4, 15 / 25.4, 20 / 25.4]], unit="inch")["thickness"] - 0.1) < 1e-9)
+ok("close_document", document=sd)
+
+# --- threads -----------------------------------------------------------------------------------------------------------
+def groove_volume(P, r_face, r_root, w_root, L):
+    """Pappus estimate of a 60° thread groove's volume inside the material, over L (plus one pitch for the run-out)."""
+    h = abs(r_face - r_root)
+    w_face = w_root + 2 * h * math.tan(math.radians(30))
+    area = h * (w_face + w_root) / 2
+    rbar = r_root + (r_face - r_root) * (w_root + 2 * w_face) / (3 * (w_root + w_face))
+    return area * 2 * math.pi * rbar * L / P
+
+
+def shaft(d, length=30):
+    ok("create_sketch", plane="XY")
+    ok("draw_shapes", shapes=[{"type": "circle", "x": 0, "y": 0, "radius": d / 2}])
+    return ok("pad", depth=length)
+
+
+H8 = math.sqrt(3) / 2 * 1.25
+sd = ok("new_document", name="Thread Shaft")["document"]
+shaft(8)
+r = call("thread", face=[4, 0, 25], size="M10")
+check("thread refuses a size that does not suit the shaft", not r["ok"] and "major diameter" in r["error"]["message"], r)
+r = call("thread", face=[4, 0, 25], size="M8", length=40)
+check("thread refuses a length beyond the face", not r["ok"] and "longer than the face" in r["error"]["message"], r)
+r = call("thread", face=[0, 0, 30], size="M8")
+check("thread refuses a flat face", not r["ok"] and "cylindrical" in r["error"]["message"], r)
+r = call("thread", face=[4, 0, 25], size="M8 fine")
+check("thread refuses a size it cannot read", not r["ok"] and "not a thread size" in r["error"]["message"], r)
+th = ok("thread", face=[4, 0, 25], size="M8", length=20)
+est = groove_volume(1.25, 4, 4 - 5 / 8 * H8, 1.25 / 4, 20)
+check("external M8 thread, 20 long: right size, pitch and volume", th["kind"] == "external" and th["size"] == "M8x1.25"
+      and th["pitch"] == 1.25 and th["length"] == 20 and th["hand"] == "right" and 0.95 * est < -th["volume_change"] < 1.1 * est, (est, th))
+geo = ok("get_geometry", include_faces=False, include_edges=False)["bounding_box"]
+check("...it keeps the shaft's size", abs(geo["max"][2] - 30) < 1e-6 and abs(geo["min"][2]) < 1e-6)
+summary = ok("get_model_summary")
+check("...and the part is one valid solid", len(summary["bodies"]) == 1, summary)
+ok("close_document", document=sd)
+
+sd = ok("new_document", name="Thread Bottom")["document"]
+shaft(8)
+a = ok("thread", face=[4, 0, 5], size="M8x1", length=10, left_handed=True)
+check("a fine, left-hand thread from the other end", a["size"] == "M8x1" and a["pitch"] == 1 and a["hand"] == "left" and a["volume_change"] < 0, a)
+geo = ok("get_geometry")
+grooved = [f for f in geo["faces"] if f["type"] not in ("Plane", "Cylinder")]
+check("...cut near the bottom end, not the top", grooved and all(f["point"][2] < 12 for f in grooved), grooved)
+ok("close_document", document=sd)
+
+sd = ok("new_document", name="Thread Inch")["document"]
+shaft(6.35)
+a = ok("thread", face=[3.175, 0, 20], size="1/4-20")
+check("a Unified inch thread over the whole face", a["size"] == "1/4-20" and abs(a["pitch"] - 1.27) < 1e-9 and a["length"] == 30 and a["volume_change"] < 0, a)
+r = call("thread", face=[3.175, 0, 20], size="#10-24")
+check("thread refuses #10-24 on a 1/4 inch shaft", not r["ok"], r)
+ok("close_document", document=sd)
+
+sd = ok("new_document", name="Thread Hole")["document"]
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 20, "y2": 20}])
+ok("pad", depth=15)
+ok("hole", positions=[[10, 10, 15]], type="tapped", size="M8", through_all=True)
+r = call("thread", face=[13.4, 10, 14], size="M10")
+check("thread refuses a size that does not suit the hole", not r["ok"] and "tap drill" in r["error"]["message"], r)
+th = ok("thread", face=[13.4, 10, 14], size="M8", length=10)
+est = groove_volume(1.25, 3.4, 4, 1.25 / 8, 10)
+check("internal M8 thread in a tapped hole, 10 deep", th["kind"] == "internal" and th["length"] == 10 and 0.9 * est < -th["volume_change"] < 1.4 * est, (est, th))
+geo = ok("get_geometry")
+grooved = [f for f in geo["faces"] if f["type"] not in ("Plane", "Cylinder")]
+check("...from the top of the hole down", grooved and all(f["point"][2] > 3 for f in grooved), grooved)
+ok("close_document", document=sd)
+
+sd = ok("new_document", name="Thread Fillet")["document"]
+ok("create_sketch", plane="XY")
+ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 20, "y2": 20}])
+ok("pad", depth=10)
+ok("fillet", edges=[[20, 20, 5]], radius=4)
+fil = next(f for f in ok("get_geometry")["faces"] if f["type"] == "Cylinder")
+r = call("thread", face=fil["point"], size="M8")
+check("thread refuses part of a cylinder (a fillet)", not r["ok"] and "only part of a cylinder" in r["error"]["message"], r)
+ok("close_document", document=sd)
+
 sd = ok("new_document", name="Not Sheet")["document"]
 ok("create_sketch", plane="XY")
 ok("draw_shapes", shapes=[{"type": "rectangle", "x1": 0, "y1": 0, "x2": 10, "y2": 10}])

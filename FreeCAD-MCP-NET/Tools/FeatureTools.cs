@@ -85,6 +85,46 @@ public sealed class FeatureTools(FreeCadSession fc)
         return (Made(r, $"Filleted {r.Num("edges")} edge(s) as"), r);
     });
 
+    /// <summary>MCP tool <c>shell</c>.</summary>
+    [McpServerTool(Name = "shell"), Description(
+        "Hollow the part to a wall thickness (sharp corners). Give faces, a point on each face to leave open (face 'point's from " +
+        "get_geometry), for an open shell such as a box with no lid; leave faces out for a closed hollow body. The walls are inside " +
+        "the part's faces, or outside them with outward=true. Walls too thick to fit are an error and the shell is undone. The reply " +
+        "has the change in volume.")]
+    public Task<string> Shell(
+        [Description("Wall thickness in the length unit")] double thickness,
+        [Description("One point [x, y, z] on each face to leave open, from get_geometry; omit for a closed hollow body")] double[][]? faces = null,
+        [Description("Put the walls outside the part's faces (default false: inside)")] bool outward = false,
+        [Description(Docs.Name)] string? name = null,
+        [Description(Docs.Unit)] string? unit = null,
+        [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
+    {
+        var r = await fc.Call("shell", new { thickness, faces, outward, name, document, unit });
+        string how = r.Bool("closed") == true ? "a closed hollow body" : $"{r.Num("faces_removed"):0} open face(s)";
+        return (Made(r, $"Shelled {r.Num("thickness"):0.####} {r.Unit()} {(r.Bool("outward") == true ? "outward" : "inward")}, {how}, as"), r);
+    });
+
+    /// <summary>MCP tool <c>thread</c>.</summary>
+    [McpServerTool(Name = "thread"), Description(
+        "Cut a modelled screw thread (60° ISO / Unified profile) into a cylindrical face: on a shaft (external) or in a hole " +
+        "(internal), picked by a point on the face (face 'point's from get_geometry). It starts at the end of the face nearest the " +
+        "point and runs into the part, for length or the whole face. size: ISO metric 'M8' (coarse pitch) or 'M8x1', or Unified " +
+        "inch with threads per inch '1/4-20', '#10-24'. Model the shaft at the major diameter (8 mm for M8) and the hole at the " +
+        "tap drill or minor diameter (hole_wizard type tapped makes one); a face of the wrong size is refused. Modelled threads " +
+        "are heavy: add them last.")]
+    public Task<string> Thread(
+        [Description("A point [x, y, z] on the cylindrical face, near the end the thread starts at")] double[] face,
+        [Description("Thread size: 'M8', 'M8x1', '1/4-20', '#10-24'")] string size,
+        [Description("Thread length in the length unit (default: the whole face)")] double? length = null,
+        [Description("Left-hand thread (default false: right-hand)")] bool left_handed = false,
+        [Description(Docs.Name)] string? name = null,
+        [Description(Docs.Unit)] string? unit = null,
+        [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
+    {
+        var r = await fc.Call("thread", new { face, size, length, left_handed, name, document, unit });
+        return (Made(r, $"Cut an {r.Str("kind")} {r.Str("hand")}-hand {r.Str("size")} thread, {r.Num("length"):0.####} {r.Unit()} long, as"), r);
+    });
+
     /// <summary>MCP tool <c>chamfer_edges</c>.</summary>
     [McpServerTool(Name = "chamfer_edges"), Description("Bevel edges of the part by an equal distance each way, picked by a point on each (edge 'point's from get_geometry).")]
     public Task<string> Chamfer(
