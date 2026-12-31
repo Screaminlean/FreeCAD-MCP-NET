@@ -143,19 +143,66 @@ def _edge(i, e):
     return entry
 
 
+GEOMETRY_LIMIT = 100  # faces, and edges, listed by default: a large part can have hundreds, at some 50 tokens each
+
+
+def _pick(shapes, entry_of, kinds, near, distance, limit):
+    """The entries for the shapes that pass the filters, nearest first when there is a point, at most limit of them."""
+    found = []
+    for i, sh in enumerate(shapes):
+        if kinds and type(sh.Surface if isinstance(sh, Part.Face) else sh.Curve).__name__.lower() not in kinds:
+            continue
+        gap = None
+        if near is not None:
+            gap = sh.distToShape(Part.Vertex(near))[0]
+            if distance is not None and gap > distance + 1e-9:
+                continue
+        found.append((gap, i, sh))
+    if near is not None:
+        found.sort(key=lambda f: f[0])
+    listed = []
+    for gap, i, sh in found[:limit]:
+        entry = entry_of(i, sh)
+        if gap is not None:
+            entry["distance"] = round(gap, 6) + 0.0
+        listed.append(entry)
+    return listed, len(found)
+
+
 @op("get_geometry")
-def get_geometry(include_faces=True, include_edges=True, document=None):
-    """The faces and edges of the body's solid, each with a point on it, to pick them by in other calls."""
+def get_geometry(include_faces=True, include_edges=True, types=None, point=None, distance=None, limit=None, document=None):
+    """The faces and edges of the body's solid, each with a point on it, to pick them by in other calls.
+
+    types keeps only those surface or curve types (Plane, Cylinder, Line, Circle ...); point keeps what lies within distance
+    of it, nearest first (all of them by nearness when distance is left out); limit caps each list (default GEOMETRY_LIMIT).
+    Ids stay the solid's own (Face12), whatever is left out."""
     doc = documents.find(document)
     b = model.body(doc)
     s = model.solid(b)
     if s is None:
         raise OpError(f"{b.Label} has no solid yet.")
-    out = {"body": b.Label, "unit": "mm", "bounding_box": _box(s.BoundBox)}
-    if include_faces:
-        out["faces"] = [_face(i, f) for i, f in enumerate(s.Faces)]
-    if include_edges:
-        out["edges"] = [_edge(i, e) for i, e in enumerate(s.Edges)]
+    if types is not None and (not isinstance(types, list) or not all(isinstance(t, str) and t.strip() for t in types)):
+        raise OpError("types must be a list of type names, e.g. [\"Plane\", \"Circle\"]")
+    kinds = {t.strip().lower() for t in types} if types else None
+    near = model.point(point, "point") if point is not None else None
+    if distance is not None:
+        if near is None:
+            raise OpError("distance needs a point to measure from")
+        distance = model.number(distance, "distance")
+        if distance < 0:
+            raise OpError("distance must not be negative")
+    cap = GEOMETRY_LIMIT if limit is None else int(model.number(limit, "limit", True))
+    out = {"body": b.Label, "unit": "mm", "bounding_box": _box(s.BoundBox),
+           "face_count": len(s.Faces), "edge_count": len(s.Edges)}
+    left_out = []
+    for key, on, shapes, entry_of in (("faces", include_faces, s.Faces, _face), ("edges", include_edges, s.Edges, _edge)):
+        if not on:
+            continue
+        out[key], matched = _pick(shapes, entry_of, kinds, near, distance, cap)
+        if matched > len(out[key]):
+            left_out.append(f"{matched - len(out[key])} more {key} match; raise limit or narrow with types or point and distance")
+    if left_out:
+        out["notes"] = left_out
     return out
 
 

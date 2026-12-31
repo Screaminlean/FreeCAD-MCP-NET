@@ -131,7 +131,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 - [x] Fillet and chamfer edges picked by points from `get_geometry` (`fillet_edges`, `chamfer_edges`).
 - [x] Meaningful names: an optional `name` on every feature and sketch, a descriptive default from the feature's values (`Pad 10mm`, `Pocket Through All`, `Revolve 360°`, `Fillet R2mm`), and a named feature's sketch named after it (`Vent` → `Vent Sketch`). Rename later with `rename_feature`.
 - [x] A failed call leaves the part as it was: every change runs in one undo transaction, rolled back if it fails or puts a feature in error. `undo` takes back the last change.
-- [x] Inspect the part: faces and edges with a point on each, volume, area, size, validity and sketch definition, a picture of the 3D view, and the feature list (`get_geometry`, `get_model_summary`, `get_view`, `list_features`).
+- [x] Inspect the part: faces and edges with a point on each (filtered by type or by nearness to a point on a large part), volume, area, size, validity and sketch definition, a picture of the 3D view, and the feature list (`get_geometry`, `get_model_summary`, `get_view`, `list_features`).
 - [x] Revolve a sketch around its centerline, the sketch's own axes or the part's, adding or cutting material, a full turn or part of one, one way or both (`revolve_sketch`).
 - [x] Linear patterns in a line or a grid, circular patterns around an axis, edge or bore, and mirrors across a plane or flat face, of pads, pockets, holes and revolves. Copies that change nothing are an error; copies partly off the part are reported (`linear_pattern`, `circular_pattern`, `mirror_features`).
 - [x] Sweeps of a profile sketch, or a round profile drawn for you, along a path of lines and arcs, and lofts through two or more profiles (smooth or ruled, open or closed), adding or cutting material, along a sketch, a 3D sketch or a helix, sharp corners mitred. A sweep or loft that misses the part, or that FreeCAD cannot join to it, is refused (`sweep`, `loft`). FreeCAD has no equivalent of SolidWorks' twist, guide curves or both-ways sweep.
@@ -221,7 +221,7 @@ Ticked items are implemented and tested; the rest are planned, roughly in the or
 | `edit_extrude` | `end_condition` (`blind`, `mid_plane`, `through_all`, `up_to_next`, `up_to_surface`), `depth`, `up_to_face`, `reverse` |
 | `edit_fillet_edges` | `add` / `remove` edges by point, `radius` / `distance` |
 | `suppress_features` | Suppress or unsuppress by name (`suppress`) |
-| `get_geometry` | Faces and edges with a point on each |
+| `get_geometry` | Faces and edges with a point on each, filtered by type or nearness to a point (100 of each by default) |
 | `get_selection` | What is selected in FreeCAD's window: faces, edges and corners (with `get_geometry` id, point and `built_by` features and sketches), assembly faces and edges (component and number), a sketch's dimensions and shapes while it is edited, whole objects |
 | `get_model_summary` | Volume, area, size, validity, material and mass, and sketch definition |
 | `get_view` | PNG of the 3D view: `iso`, `front`, `top`, `right`, `back`, `left`, `bottom` |

@@ -14,15 +14,22 @@ public sealed class InspectionTools(FreeCadSession fc)
     [McpServerTool(Name = "get_geometry"), Description(
         "Report the part's faces and edges in model space, in the length unit. Every face and edge has a 'point' that lies ON it: pass a face point to " +
         "create_sketch_on_face and edge points to fillet_edges or chamfer_edges. Faces also give their type, area and normal; edges their " +
-        "type, length and ends, and for circles the centre and radius. Use this instead of guessing coordinates.")]
+        "type, length and ends, and for circles the centre and radius. Use this instead of guessing coordinates. Lists at most 100 faces and " +
+        "100 edges unless limit says otherwise; on a large part narrow it with types, or with point and distance to get what is near a spot " +
+        "(nearest first). face_count and edge_count give the totals; ids stay the part's own.")]
     public Task<string> Geometry(
         [Description("Include faces (default true)")] bool include_faces = true,
         [Description("Include edges (default true)")] bool include_edges = true,
+        [Description("Only these face or edge types, e.g. [\"Plane\", \"Cylinder\", \"Line\", \"Circle\"]")] string[]? types = null,
+        [Description("Only faces and edges near this point [x, y, z], nearest first, each with its distance")] double[]? point = null,
+        [Description("With point: only those within this distance of it")] double? distance = null,
+        [Description("Most faces, and most edges, to list (default 100)")] int? limit = null,
         [Description(Docs.Unit)] string? unit = null,
         [Description(Docs.Document)] string? document = null) => Reply.Do(async () =>
     {
-        var r = await fc.Call("get_geometry", new { include_faces, include_edges, document, unit });
-        return ($"{r.Items("faces").Count()} face(s), {r.Items("edges").Count()} edge(s) on {r.Str("body")}.", r);
+        var r = await fc.Call("get_geometry", new { include_faces, include_edges, types, point, distance, limit, document, unit });
+        return ($"{r.Items("faces").Count()} of {r.Num("face_count")} face(s), {r.Items("edges").Count()} of {r.Num("edge_count")} edge(s) " +
+                $"on {r.Str("body")}.{r.Notes()}", r);
     });
 
     /// <summary>MCP tool <c>get_selection</c>.</summary>

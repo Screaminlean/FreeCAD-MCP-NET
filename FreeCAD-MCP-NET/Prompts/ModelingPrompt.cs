@@ -10,7 +10,8 @@ public static class ModelingPrompt
 {
     /// <summary>Short pointer sent to every client in the MCP initialize reply.</summary>
     public const string Instructions =
-        "FreeCAD modeling tools. Call get_prompt modeling_strategy for the full workflow. Key rules: never guess model-space " +
+        "FreeCAD modeling tools. Call get_prompt modeling_strategy for the full workflow. Lengths and points are in the session unit " +
+        "(set_units, mm to start) or a call's own unit, areas and volumes in its square and cube; angles are degrees, mass kg. Key rules: never guess model-space " +
         "coordinates (use get_geometry points); draw the whole profile in one sketch with draw_shapes, which also dimensions and " +
         "constrains it; every sketch must report fully_defined (check_sketches) before you finish; give features meaningful names; when the user points at something (\"this face\", \"what I selected\"), call get_selection; " +
         "verify with get_model_summary and one get_view; to rebuild from a PDF drawing use read_pdf with the absolute file path, from a DXF use read_dxf then dxf_to_sketch; " +

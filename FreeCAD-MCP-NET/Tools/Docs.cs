@@ -11,11 +11,10 @@ static class Docs
     public const string SketchName =
         "Optional name for the new sketch, as it shows in FreeCAD's model tree. Must not already be used in the document.";
 
-    public const string Unit =
-        "Length unit for this call: mm, cm, m, inch or ft. Lengths and points given and returned are in it, areas and volumes in " +
-        "its square and cube (mass stays kg, density kg/m³, angles degrees). Default: the session's unit from set_units, mm to start with.";
+    // Short on purpose: it is repeated in about 50 tools. set_units and the server instructions say how the unit applies.
+    public const string Unit = "Length unit for this call: mm, cm, m, inch or ft (default: set_units, else mm).";
 
-    public const string Document = "Document name (default: the active document).";
+    public const string Document = "Default: the active document.";
 
     public const string Sketch = "Sketch name (default: the newest sketch that no feature uses yet).";
 

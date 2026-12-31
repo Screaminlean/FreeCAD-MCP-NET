@@ -52,6 +52,14 @@ builder.Services
     .AddMcpServer(o => o.ServerInstructions = ModelingPrompt.Instructions)
     .WithStdioServerTransport()
     .WithToolsFromAssembly()
-    .WithPromptsFromAssembly();
+    .WithPromptsFromAssembly()
+    // shorter schemas in tools/list: optional parameters without the SDK's "null" type and null default
+    .WithRequestFilters(f => f.AddListToolsFilter(next => async (context, cancellationToken) =>
+    {
+        var result = await next(context, cancellationToken);
+        foreach (var tool in result.Tools)
+            tool.InputSchema = SchemaTrim.Trim(tool.InputSchema);
+        return result;
+    }));
 
 await builder.Build().RunAsync();

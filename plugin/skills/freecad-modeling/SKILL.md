@@ -22,7 +22,8 @@ their unit when it matters.
    `rounded_rectangle`, and `spline` for a smooth curve through points.
 4. `extrude_sketch` to add material, `cut_extrude` to remove it (through_all for a hole through the part).
    Check volume_change in the reply: zero means the feature missed the part.
-5. `fillet_edges` / `chamfer_edges` with edge `point`s from `get_geometry`. Do these last: they change the edges.
+5. `fillet_edges` / `chamfer_edges` with edge `point`s from `get_geometry` (on a large part, ask it only for what you need:
+   `types` such as `["Line"]`, or `point` and `distance` for what is near a spot). Do these last: they change the edges.
    A hollow part (a box, housing or cup) is `shell` with a wall `thickness` and the `faces` to leave open (face `point`s);
    fillet the outside edges first if they should be round inside too.
 6. Threads: model a shaft at the thread's major diameter (8 mm for M8) and a hole as a `hole_wizard` tapped hole, then
