@@ -137,6 +137,19 @@ g = ok("get_geometry")
 vertical = [e for e in g["edges"] if e["type"] == "Line" and abs(e["start"][2] - e["end"][2]) > 9
             and e["point"][0] in (0, 40) and e["point"][1] in (0, 20)]   # the plate's corners, not the hole's seam
 check("get_geometry lists the four vertical corner edges", len(vertical) == 4, len(vertical))
+check("get_geometry gives the totals", g["face_count"] == len(g["faces"]) and g["edge_count"] == len(g["edges"]), g)
+lines = ok("get_geometry", include_faces=False, types=["line"])
+check("get_geometry types keeps only those edges", lines["edges"] and all(e["type"] == "Line" for e in lines["edges"])
+      and len(lines["edges"]) < len(g["edges"]), lines)
+near = ok("get_geometry", point=[0, 0, 5], distance=0.5)
+check("get_geometry point and distance keep what is near, nearest first",
+      near["edges"] and all(e["distance"] <= 0.5 for e in near["edges"]) and near["faces"]
+      and [e["distance"] for e in near["edges"]] == sorted(e["distance"] for e in near["edges"]), near)
+two = ok("get_geometry", include_faces=False, limit=2)
+check("get_geometry limit caps the list and says how many were left out",
+      len(two["edges"]) == 2 and any("more edges" in n for n in two.get("notes", [])), two)
+r = call("get_geometry", distance=1)
+check("get_geometry distance without a point is refused", not r["ok"] and "needs a point" in r["error"]["message"], r)
 f = ok("fillet", edges=[vertical[0]["point"], vertical[1]["point"]], radius=2)
 check("fillet default name", f["feature"] == "Fillet R2mm" and f["edges"] == 2, f)
 r = call("chamfer", edges=[[999, 999, 999]], distance=1)
